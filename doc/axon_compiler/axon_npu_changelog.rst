@@ -17,6 +17,41 @@ Changelog
 
 See the list of changes for a specific release of the Axon NPU software.
 
+Release 2.1.1  23 Nov 2026
+===========================
+
+* Added:
+
+  * Compiler release v2.1.1.
+
+* Fixed:
+
+  * Output dequantization parameters for models compiled with the skip-softmax option set.
+
+Release 2.1.0  17 Nov 2026
+===========================
+
+* Added:
+
+  * Compiler release v2.1.0.
+  * Support for up to 100 inputs to a model.
+  * Experimental support for 16-bit activation with 8-bit weights quantization.
+  * Preprocessor macro index labels for model output indices.
+
+* Updated:
+
+  * Order of model outputs for multi-output models is reversed, now matches the order from the source .tflite file.
+  * int32 output models have optimized radix to maximize precision.
+    Output dequantization parameters are changed accordingly.
+  * Model scaling values have been minimized.
+    There is no effect on the model output, but the compiled model object code will change.
+
+* Fixed:
+
+  * int32 outputs used dequantization parameters that left output values unchanged (multiply by 1).
+    Dequantization parameters now reflect the radix of the output.
+  * Compiler log reported a command buffer size that was 2x bigger than the actual command buffer size.
+
 Release 2.0.1  21 Sep 2026
 ==========================
 
@@ -24,7 +59,7 @@ Release 2.0.1  21 Sep 2026
 
   * Added writing of output dequantization parameters to the model file.
 
-Release 2.0.0  14 Sept 2026
+Release 2.0.0  14 Sep 2026
 ===========================
 
 This release has the following breaking changes:
