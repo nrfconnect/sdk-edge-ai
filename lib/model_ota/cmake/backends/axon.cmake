@@ -58,7 +58,7 @@ endfunction()
 # Run axon_elf.py inspect on a probe object and generate the model's metadata headers.
 #
 # Creates the custom target model_ota_axon_metadata_<id> and sets <id>_AXON_PRIVATE_HEADER,
-# <id>_AXON_PUBLIC_HEADER and <id>_AXON_KEEP_JSON in the caller's scope to the generated file
+# <id>_AXON_PUBLIC_HEADER and <id>_AXON_MODEL_METADATA in the caller's scope to the generated file
 # paths.
 #
 # Usage:
@@ -83,7 +83,7 @@ function(model_ota_axon_inspect)
 
   set(private_h ${AI_WORK_DIR}/model_ota_axon_model_config.h)
   set(public_h ${AI_WORK_DIR}/include/model_ota/slots/${AI_TARGET}.h)
-  set(keep_json ${AI_WORK_DIR}/axon_keep.json)
+  set(model_metadata ${AI_WORK_DIR}/model_metadata.json)
 
   set(inspect_cmd
     ${PYTHON_EXECUTABLE} ${MODEL_OTA_AXON_ELF} inspect
@@ -92,7 +92,7 @@ function(model_ota_axon_inspect)
     --model-id ${AI_TARGET}
     --private-header ${private_h}
     --public-header ${public_h}
-    --keep-json ${keep_json}
+    --model-metadata ${model_metadata}
   )
   if(AI_PERSISTENT_VARS_CAP)
     list(APPEND inspect_cmd --persistent-vars-cap ${AI_PERSISTENT_VARS_CAP})
@@ -102,7 +102,7 @@ function(model_ota_axon_inspect)
   endif()
 
   add_custom_command(
-    OUTPUT ${private_h} ${public_h} ${keep_json}
+    OUTPUT ${private_h} ${public_h} ${model_metadata}
     COMMAND ${inspect_cmd}
     DEPENDS ${AI_PROBE} ${MODEL_OTA_AXON_ELF}
             ${MODEL_OTA_TOOLS_DIR}/elf_symbols.py ${MODEL_OTA_TOOLS_DIR}/model_contract.py
@@ -110,9 +110,9 @@ function(model_ota_axon_inspect)
     VERBATIM
   )
   add_custom_target(model_ota_axon_metadata_${AI_TARGET}
-                    DEPENDS ${private_h} ${public_h} ${keep_json})
+                    DEPENDS ${private_h} ${public_h} ${model_metadata})
 
   set(${AI_TARGET}_AXON_PRIVATE_HEADER ${private_h} PARENT_SCOPE)
   set(${AI_TARGET}_AXON_PUBLIC_HEADER ${public_h} PARENT_SCOPE)
-  set(${AI_TARGET}_AXON_KEEP_JSON ${keep_json} PARENT_SCOPE)
+  set(${AI_TARGET}_AXON_MODEL_METADATA ${model_metadata} PARENT_SCOPE)
 endfunction()

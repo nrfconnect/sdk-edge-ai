@@ -282,11 +282,15 @@ def _symbol_ref_lines(prefix: str, symbols: Sequence[str]) -> list[str]:
     return lines
 
 
-def render_keep_json(model_id: str, metadata: ProbeMetadata) -> str:
-    """Render the keep JSON for one OTA slot: the symbols its model image binds to."""
+def render_model_metadata(model_id: str, metadata: ProbeMetadata) -> str:
+    """Render the model metadata for one OTA slot: the symbols its model image binds to and the slot
+    capacities the firmware provides."""
     payload = {
         "target": model_id,
         "keep_symbols": list(metadata.keep_symbols),
+        "persistent_vars_cap": metadata.persistent_cap,
+        "packed_output_cap": metadata.packed_output_bytes,
+        "input_vector_cap": metadata.input_vector_cnt,
     }
     return json.dumps(payload, indent=2) + "\n"
 
@@ -353,23 +357,23 @@ def render_binding_table_header(symbols: Sequence[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def load_keep_symbols(keep_json: Path) -> list[str]:
-    """Load the symbols from a keep JSON file."""
-    payload = json.loads(keep_json.read_text(encoding="utf-8"))
+def load_keep_symbols(model_metadata: Path) -> list[str]:
+    """Load the symbols from a model metadata file."""
+    payload = json.loads(model_metadata.read_text(encoding="utf-8"))
     symbols = payload.get("keep_symbols")
     if not isinstance(symbols, list) or not all(isinstance(entry, str) for entry in symbols):
-        raise ValueError(f"{keep_json}: keep_symbols must be a JSON string array")
+        raise ValueError(f"{model_metadata}: keep_symbols must be a JSON string array")
     return symbols
 
 
-def merge_keep_symbols(keep_json_paths: Sequence[Path]) -> list[str]:
-    """Return the sorted list of unique symbols from the keep JSON files."""
+def merge_keep_symbols(model_metadata_paths: Sequence[Path]) -> list[str]:
+    """Return the sorted list of unique symbols from the model metadata files."""
     merged: set[str] = set()
-    for path in keep_json_paths:
+    for path in model_metadata_paths:
         merged.update(load_keep_symbols(path))
     symbols = sorted(merged)
     if not symbols:
-        raise ValueError("keep JSON files list no symbols")
+        raise ValueError("model metadata files list no symbols")
 
     seen: dict[int, str] = {}
     for symbol in symbols:
@@ -416,7 +420,7 @@ def atomic_write_if_changed(path: Path, data: str) -> None:
 def cmd_inspect(args: argparse.Namespace) -> int:
     """Run the inspect subcommand for one probe.
 
-    Write the private and public headers, and the keep JSON file.
+    Write the private and public headers, and the model metadata file.
     """
     if "*/" in args.model_id or not args.model_id.isprintable():
         raise ValueError(f"model ID {args.model_id!r} contains illegal characters")
@@ -429,16 +433,16 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     )
     atomic_write_if_changed(args.private_header, render_private_header(args.header_name, metadata))
     atomic_write_if_changed(args.public_header, render_public_header(args.model_id, metadata))
-    atomic_write_if_changed(args.keep_json, render_keep_json(args.model_id, metadata))
+    atomic_write_if_changed(args.model_metadata, render_model_metadata(args.model_id, metadata))
     return 0
 
 
 def cmd_binding_table(args: argparse.Namespace) -> int:
-    """Merge per-slot keep JSON files into the binding table header and symbols JSON."""
-    for path in args.keep_json:
+    """Merge per-slot model metadata files into the binding table header and symbols JSON."""
+    for path in args.model_metadata:
         if not path.is_file():
-            raise ValueError(f"keep JSON not found: {path}")
-    symbols = merge_keep_symbols(args.keep_json)
+            raise ValueError(f"model metadata not found: {path}")
+    symbols = merge_keep_symbols(args.model_metadata)
     header = render_binding_table_header(symbols)
     atomic_write_if_changed(args.output, header)
     if args.symbols_json is not None:
@@ -457,7 +461,7 @@ def create_parser() -> argparse.ArgumentParser:
 
     inspect = sub.add_parser(
         "inspect",
-        help="inspect one Axon probe and emit C headers and the keep JSON file",
+        help="inspect one Axon probe and emit C headers and the model metadata file",
         allow_abbrev=False,
     )
     inspect.add_argument(
@@ -489,10 +493,10 @@ def create_parser() -> argparse.ArgumentParser:
         help="output header with the slot capacities for the application",
     )
     inspect.add_argument(
-        "--keep-json",
+        "--model-metadata",
         type=Path,
         required=True,
-        help="output JSON listing the symbols this slot's model binds to",
+        help="output JSON listing of this slot's model metadata",
     )
     inspect.add_argument(
         "--persistent-vars-cap",
@@ -511,15 +515,15 @@ def create_parser() -> argparse.ArgumentParser:
 
     binding_table = sub.add_parser(
         "binding-table",
-        help="merge per-slot keep JSON files into the binding table header",
+        help="merge per-slot model metadata files into the binding table header",
         allow_abbrev=False,
     )
     binding_table.add_argument(
-        "--keep-json",
+        "--model-metadata",
         type=Path,
         action="append",
         required=True,
-        help="keep JSON file of one OTA slot (repeat for each slot)",
+        help="model metadata file of one OTA slot (repeat for each slot)",
     )
     binding_table.add_argument(
         "--output",

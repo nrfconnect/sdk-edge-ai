@@ -44,9 +44,9 @@ def _storage(name: str, size: int, **kwargs) -> ElfSymbol:
     return _symbol(name, size, read_only=False, **kwargs)
 
 
-def _keep_json(tmp_path: Path, target: str, symbols: list[str]) -> Path:
-    """Write a keep JSON for target listing symbols in the given order."""
-    path = tmp_path / f"{target}_keep.json"
+def _model_metadata(tmp_path: Path, target: str, symbols: list[str]) -> Path:
+    """Write a model metadata file for target listing symbols in the given order."""
+    path = tmp_path / f"{target}_model_metadata.json"
     path.write_text(json.dumps({"target": target, "keep_symbols": symbols}), encoding="utf-8")
     return path
 
@@ -469,20 +469,23 @@ class TestAtomicWriteIfChanged:
         assert path.read_text(encoding="utf-8") == "old\n"
 
 
-class TestKeepJson:
-    """render_keep_json and load_keep_symbols, the two ends of the keep JSON file."""
+class TestModelMetadata:
+    """render_model_metadata and load_keep_symbols, the two ends of the model metadata file."""
 
-    def test_render_keep_json(self) -> None:
-        text = axon_elf.render_keep_json("door bell-v2", FULL_METADATA)
+    def test_render_model_metadata(self) -> None:
+        text = axon_elf.render_model_metadata("door bell-v2", FULL_METADATA)
 
         assert json.loads(text) == {
             "target": "door bell-v2",
             "keep_symbols": list(FULL_METADATA.keep_symbols),
+            "persistent_vars_cap": 8,
+            "packed_output_cap": 20,
+            "input_vector_cap": 2,
         }
 
     def test_load_keep_symbols(self, tmp_path: Path) -> None:
-        text = axon_elf.render_keep_json("demo", FULL_METADATA)
-        path = tmp_path / "axon_keep.json"
+        text = axon_elf.render_model_metadata("demo", FULL_METADATA)
+        path = tmp_path / "model_metadata.json"
         path.write_text(text, encoding="utf-8")
 
         symbols = axon_elf.load_keep_symbols(path)
@@ -498,7 +501,7 @@ class TestKeepJson:
         ),
     )
     def test_load_rejects_bad_keep_symbols(self, tmp_path: Path, payload: dict) -> None:
-        path = tmp_path / "axon_keep.json"
+        path = tmp_path / "model_metadata.json"
         path.write_text(json.dumps(payload), encoding="utf-8")
 
         with pytest.raises(ValueError, match="keep_symbols must be a JSON string array"):
@@ -506,28 +509,30 @@ class TestKeepJson:
 
 
 class TestMergeKeepSymbols:
-    """merge_keep_symbols on keep JSON files."""
+    """merge_keep_symbols on model metadata files."""
 
     def test_merge_sorts_symbols(self, tmp_path: Path) -> None:
-        path = _keep_json(tmp_path, "demo", [DRIVER_CALL.name, INPUT_VECTORS.name])
+        path = _model_metadata(tmp_path, "demo", [DRIVER_CALL.name, INPUT_VECTORS.name])
 
         symbols = axon_elf.merge_keep_symbols([path])
 
         assert symbols == [INPUT_VECTORS.name, DRIVER_CALL.name]
 
     def test_merge_combines_and_deduplicates(self, tmp_path: Path) -> None:
-        first = _keep_json(
+        first = _model_metadata(
             tmp_path, "first", [axon_elf.INTERLAYER_BUFFER_SYMBOL, INPUT_VECTORS.name]
         )
-        second = _keep_json(tmp_path, "second", [PACKED.name, axon_elf.INTERLAYER_BUFFER_SYMBOL])
+        second = _model_metadata(
+            tmp_path, "second", [PACKED.name, axon_elf.INTERLAYER_BUFFER_SYMBOL]
+        )
         expected = [INPUT_VECTORS.name, PACKED.name, axon_elf.INTERLAYER_BUFFER_SYMBOL]
 
         assert axon_elf.merge_keep_symbols([first, second]) == expected
         assert axon_elf.merge_keep_symbols([second, first]) == expected
 
     def test_merge_rejects_hash_collision(self, tmp_path: Path) -> None:
-        first = _keep_json(tmp_path, "first", ["a"])
-        second = _keep_json(tmp_path, "second", ["b"])
+        first = _model_metadata(tmp_path, "first", ["a"])
+        second = _model_metadata(tmp_path, "second", ["b"])
 
         with (
             patch.object(axon_elf, "symbol_name_hash", return_value=0x12345678),
@@ -536,7 +541,7 @@ class TestMergeKeepSymbols:
             axon_elf.merge_keep_symbols([first, second])
 
     def test_merge_rejects_no_symbols(self, tmp_path: Path) -> None:
-        path = _keep_json(tmp_path, "demo", [])
+        path = _model_metadata(tmp_path, "demo", [])
 
         with pytest.raises(ValueError, match="list no symbols"):
             axon_elf.merge_keep_symbols([path])
@@ -592,7 +597,7 @@ class InspectPaths(NamedTuple):
     probe: Path
     private: Path
     public: Path
-    keep: Path
+    model_metadata: Path
 
 
 class TestInspectCli:
@@ -604,7 +609,7 @@ class TestInspectCli:
         probe = tmp_path / "probe.o"
         probe.touch()
         return InspectPaths(
-            probe, tmp_path / "private.h", tmp_path / "public.h", tmp_path / "axon_keep.json"
+            probe, tmp_path / "private.h", tmp_path / "public.h", tmp_path / "model_metadata.json"
         )
 
     @pytest.fixture(name="mocks")
@@ -615,14 +620,14 @@ class TestInspectCli:
             "inspect_symbols",
             "render_private_header",
             "render_public_header",
-            "render_keep_json",
+            "render_model_metadata",
             "atomic_write_if_changed",
         )
         patchers = [patch.object(axon_elf, name, autospec=True) for name in names]
         mocks = dict(zip(names, (patcher.start() for patcher in patchers), strict=True))
         mocks["render_private_header"].return_value = "private"
         mocks["render_public_header"].return_value = "public"
-        mocks["render_keep_json"].return_value = "keep"
+        mocks["render_model_metadata"].return_value = "model_metadata"
         yield mocks
         for patcher in patchers:
             patcher.stop()
@@ -641,8 +646,8 @@ class TestInspectCli:
             str(paths.private),
             "--public-header",
             str(paths.public),
-            "--keep-json",
-            str(paths.keep),
+            "--model-metadata",
+            str(paths.model_metadata),
             *extra,
         )
 
@@ -663,11 +668,11 @@ class TestInspectCli:
         metadata = mocks["inspect_symbols"].return_value
         mocks["render_private_header"].assert_called_once_with(HEADER_NAME, metadata)
         mocks["render_public_header"].assert_called_once_with("demo", metadata)
-        mocks["render_keep_json"].assert_called_once_with("demo", metadata)
+        mocks["render_model_metadata"].assert_called_once_with("demo", metadata)
         assert mocks["atomic_write_if_changed"].call_args_list == [
             ((paths.private, "private"),),
             ((paths.public, "public"),),
-            ((paths.keep, "keep"),),
+            ((paths.model_metadata, "model_metadata"),),
         ]
 
     def test_defaults(self, mocks: dict[str, MagicMock], paths: InspectPaths) -> None:
@@ -749,15 +754,15 @@ class TestBindingTableCli:
             patcher.stop()
 
     def test_wires_arguments_through(self, mocks: dict[str, MagicMock], tmp_path: Path) -> None:
-        first = _keep_json(tmp_path, "first", [DRIVER_CALL.name])
-        second = _keep_json(tmp_path, "second", [PACKED.name])
+        first = _model_metadata(tmp_path, "first", [DRIVER_CALL.name])
+        second = _model_metadata(tmp_path, "second", [PACKED.name])
         header = tmp_path / "binding.h"
         symbols_json = tmp_path / "binding_symbols.json"
         argv = (
             "binding-table",
-            "--keep-json",
+            "--model-metadata",
             str(first),
-            "--keep-json",
+            "--model-metadata",
             str(second),
             "--output",
             str(header),
@@ -778,26 +783,26 @@ class TestBindingTableCli:
         ]
 
     def test_symbols_json_is_optional(self, mocks: dict[str, MagicMock], tmp_path: Path) -> None:
-        keep = _keep_json(tmp_path, "demo", [DRIVER_CALL.name])
+        model_metadata = _model_metadata(tmp_path, "demo", [DRIVER_CALL.name])
         header = tmp_path / "binding.h"
-        argv = ("binding-table", "--keep-json", str(keep), "--output", str(header))
+        argv = ("binding-table", "--model-metadata", str(model_metadata), "--output", str(header))
 
         result = axon_elf.main(argv)
 
         assert result == 0
         assert mocks["atomic_write_if_changed"].call_args_list == [((header, "header"),)]
 
-    def test_missing_keep_json_exits_with_usage_error(
+    def test_missing_model_metadata_exits_with_usage_error(
         self, mocks: dict[str, MagicMock], tmp_path: Path
     ) -> None:
-        keep = _keep_json(tmp_path, "demo", [DRIVER_CALL.name])
+        model_metadata = _model_metadata(tmp_path, "demo", [DRIVER_CALL.name])
         header = tmp_path / "binding.h"
-        missing = tmp_path / "missing_keep.json"
+        missing = tmp_path / "missing_model_metadata.json"
         argv = (
             "binding-table",
-            "--keep-json",
-            str(keep),
-            "--keep-json",
+            "--model-metadata",
+            str(model_metadata),
+            "--model-metadata",
             str(missing),
             "--output",
             str(header),
