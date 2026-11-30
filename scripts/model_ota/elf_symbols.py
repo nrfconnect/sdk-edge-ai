@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from elftools.common.exceptions import ELFError
 from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
 from elftools.elf.sections import SymbolTableSection
@@ -90,33 +91,45 @@ class SymbolIndex:
 
 @contextmanager
 def _open_elf(elf_path: Path) -> Iterator[tuple[ELFFile, SymbolIndex]]:
-    """Open elf_path and yield it with its symbol index. pyelftools reads lazily, so stay open."""
+    """Open elf_path and yield it with its symbol index. pyelftools reads lazily, so stay open.
+
+    A ValueError raised in the with block gets the elf_path prefix.
+    """
     with elf_path.open("rb") as handle:
-        elffile = ELFFile(handle)
-        symtab = elffile.get_section_by_name(".symtab")
-        if not isinstance(symtab, SymbolTableSection):
-            raise ValueError(f"{elf_path}: missing ELF .symtab")
-        symbols: list[ElfSymbol] = []
-        for entry in symtab.iter_symbols():
-            if not entry.name:
-                continue
-            section_index = entry["st_shndx"]
-            read_only: bool | None = None
-            if isinstance(section_index, int):
-                section = elffile.get_section(section_index)
-                read_only = not section["sh_flags"] & SH_FLAGS.SHF_WRITE
-            symbols.append(
-                ElfSymbol(
-                    entry.name,
-                    entry["st_value"],
-                    entry["st_size"],
-                    entry["st_info"]["bind"],
-                    entry["st_info"]["type"],
-                    section_index,
-                    read_only,
-                )
+        try:
+            elffile = ELFFile(handle)
+            yield elffile, _index_symbols(elffile)
+        except ELFError as exc:
+            raise ValueError(f"{elf_path}: malformed ELF: {exc}") from exc
+        except ValueError as exc:
+            raise ValueError(f"{elf_path}: {exc}") from exc
+
+
+def _index_symbols(elffile: ELFFile) -> SymbolIndex:
+    symtab = elffile.get_section_by_name(".symtab")
+    if not isinstance(symtab, SymbolTableSection):
+        raise ValueError("missing ELF .symtab")
+    symbols: list[ElfSymbol] = []
+    for entry in symtab.iter_symbols():
+        if not entry.name:
+            continue
+        section_index = entry["st_shndx"]
+        read_only: bool | None = None
+        if isinstance(section_index, int):
+            section = elffile.get_section(section_index)
+            read_only = not section["sh_flags"] & SH_FLAGS.SHF_WRITE
+        symbols.append(
+            ElfSymbol(
+                entry.name,
+                entry["st_value"],
+                entry["st_size"],
+                entry["st_info"]["bind"],
+                entry["st_info"]["type"],
+                section_index,
+                read_only,
             )
-        yield elffile, SymbolIndex.build(symbols)
+        )
+    return SymbolIndex.build(symbols)
 
 
 def load_symbol_index(elf_path: Path) -> SymbolIndex:
@@ -145,26 +158,31 @@ def read_symbol_bytes(elf_path: Path, symbol: str) -> bytes:
     pointer inside the object therefore reads back as its relocation addend, not an address;
     read pointers only from a linked ELF.
     """
+    return read_symbol_bytes_batch(elf_path, [symbol])[symbol]
+
+
+def read_symbol_bytes_batch(elf_path: Path, symbols: Iterable[str]) -> dict[str, bytes]:
+    """Contents of several object symbols.
+
+    See read_symbol_bytes for how each symbol is read.
+    """
     with _open_elf(elf_path) as (elffile, index):
-        try:
-            entry = index.unique(symbol)
-        except ValueError as exc:
-            raise ValueError(f"{elf_path}: {exc}") from exc
-        if entry is None:
-            raise ValueError(f"{elf_path}: no defined {symbol}")
-        if not isinstance(entry.section_index, int):
-            raise ValueError(
-                f"{elf_path}: {symbol} is not in a normal section ({entry.section_index})"
-            )
-        if not entry.is_object:
-            raise ValueError(f"{elf_path}: {symbol} is not a data object ({entry.sym_type})")
-        section = elffile.get_section(entry.section_index)
-        if section["sh_type"] == "SHT_NOBITS":
-            raise ValueError(f"{elf_path}: {symbol} is in {section.name}, which has no file data")
-        offset = entry.address - section["sh_addr"]
-        data = section.data()
-        if offset < 0 or offset + entry.size > len(data):
-            raise ValueError(
-                f"{elf_path}: {symbol} at offset {offset} lies outside section {section.name}"
-            )
+        return {symbol: _symbol_bytes(elffile, index, symbol) for symbol in symbols}
+
+
+def _symbol_bytes(elffile: ELFFile, index: SymbolIndex, symbol: str) -> bytes:
+    entry = index.unique(symbol)
+    if entry is None:
+        raise ValueError(f"no defined {symbol}")
+    if not isinstance(entry.section_index, int):
+        raise ValueError(f"{symbol} is not in a normal section ({entry.section_index})")
+    if not entry.is_object:
+        raise ValueError(f"{symbol} is not a data object ({entry.sym_type})")
+    section = elffile.get_section(entry.section_index)
+    if section["sh_type"] == "SHT_NOBITS":
+        raise ValueError(f"{symbol} is in {section.name}, which has no file data")
+    offset = entry.address - section["sh_addr"]
+    data = section.data()
+    if offset < 0 or offset + entry.size > len(data):
+        raise ValueError(f"{symbol} at offset {offset} lies outside section {section.name}")
     return data[offset : offset + entry.size]

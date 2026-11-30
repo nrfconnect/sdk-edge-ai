@@ -22,6 +22,7 @@ from elf_symbols import (
     load_symbol_index,
     lookup_symbol,
     read_symbol_bytes,
+    read_symbol_bytes_batch,
 )
 
 ARM_CC = (
@@ -51,6 +52,13 @@ class TestSymbolIndex:
         entry = index.unique("model_ota_mixed")
 
         assert entry is defined
+
+    def test_malformed_elf_is_rejected(self, tmp_path: Path) -> None:
+        elf = tmp_path / "zephyr.elf"
+        elf.write_bytes(b"not an elf")
+
+        with pytest.raises(ValueError, match="malformed ELF"):
+            load_symbol_index(elf)
 
 
 @pytest.mark.skipif(not ARM_CC and "CI" not in os.environ, reason="no ARM cross compiler available")
@@ -164,6 +172,17 @@ SECTIONS
         data = read_symbol_bytes(elf, symbol)
 
         assert data == expected
+
+    def test_batch_reads_each_symbol(self, elf: Path) -> None:
+        symbols = ["model_ota_high_bit", "model_ota_small", "model_ota_writable"]
+
+        data = read_symbol_bytes_batch(elf, symbols)
+
+        assert data == {
+            "model_ota_high_bit": (0xBFD5CB73).to_bytes(4, "little"),
+            "model_ota_small": b"\x01\x00",
+            "model_ota_writable": (7).to_bytes(4, "little"),
+        }
 
     def test_object_pointer_reads_as_relocation_addend(self, obj: Path) -> None:
         """Relocations are not applied, so a .o pointer holds its REL addend, here 0."""
