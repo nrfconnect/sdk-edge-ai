@@ -105,7 +105,8 @@ function(model_ota_axon_inspect)
     OUTPUT ${private_h} ${public_h} ${model_metadata}
     COMMAND ${inspect_cmd}
     DEPENDS ${AI_PROBE} ${MODEL_OTA_AXON_ELF}
-            ${MODEL_OTA_TOOLS_DIR}/elf_symbols.py ${MODEL_OTA_TOOLS_DIR}/model_contract.py
+            ${MODEL_OTA_TOOLS_DIR}/helpers.py ${MODEL_OTA_TOOLS_DIR}/elf_symbols.py
+            ${MODEL_OTA_TOOLS_DIR}/model_contract.py
     COMMENT "Inspecting Axon model metadata (${AI_TARGET})"
     VERBATIM
   )
