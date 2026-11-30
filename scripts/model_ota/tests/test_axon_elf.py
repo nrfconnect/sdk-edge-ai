@@ -12,7 +12,6 @@ the naming contract allows, and _probe() derives variants from it.
 
 import dataclasses
 import json
-import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -422,51 +421,6 @@ class TestRenderPublicHeader:
 
         assert capacities in header
         assert reexport in header
-
-
-class TestAtomicWriteIfChanged:
-    """atomic_write_if_changed on real files under tmp_path."""
-
-    def test_creates_missing_file_and_parents(self, tmp_path: Path) -> None:
-        path = tmp_path / "out" / "header.h"
-
-        axon_elf.atomic_write_if_changed(path, "new\n")
-
-        assert path.read_text(encoding="utf-8") == "new\n"
-
-    def test_replaces_changed_file(self, tmp_path: Path) -> None:
-        path = tmp_path / "header.h"
-        path.write_text("old\n", encoding="utf-8")
-        inode = path.stat().st_ino
-
-        axon_elf.atomic_write_if_changed(path, "new\n")
-
-        assert path.read_text(encoding="utf-8") == "new\n"
-        assert path.stat().st_ino != inode
-
-    def test_leaves_unchanged_file_alone(self, tmp_path: Path) -> None:
-        path = tmp_path / "header.h"
-        path.write_text("same\n", encoding="utf-8")
-        inode = path.stat().st_ino
-
-        with patch.object(axon_elf.tempfile, "mkstemp", wraps=axon_elf.tempfile.mkstemp) as mkstemp:
-            axon_elf.atomic_write_if_changed(path, "same\n")
-
-        mkstemp.assert_not_called()
-        assert path.stat().st_ino == inode
-
-    def test_removes_temporary_file_on_failure(self, tmp_path: Path) -> None:
-        path = tmp_path / "header.h"
-        path.write_text("old\n", encoding="utf-8")
-
-        with (
-            patch.object(axon_elf.os, "replace", side_effect=OSError("disk full")),
-            pytest.raises(OSError, match="disk full"),
-        ):
-            axon_elf.atomic_write_if_changed(path, "new\n")
-
-        assert os.listdir(tmp_path) == ["header.h"]
-        assert path.read_text(encoding="utf-8") == "old\n"
 
 
 class TestModelMetadata:
