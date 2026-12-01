@@ -31,6 +31,12 @@ none: |
   !\.dylib$
   !\.dll$
 
+# Skip license check for generated files.
+any: |
+  /nrf_edgeai_generated/
+  /compiled_models/
+  /generated/
+
 # Apache-2.0 is allowed for selected imported files and files in the
 # Axon test directory.
 Apache-2.0: |
