@@ -14,7 +14,7 @@
 
 #include <drivers/axon/nrf_axon_driver.h>
 #include <axon/nrf_axon_platform.h>
-#include "generated/nrf_axon_model_okay_nordic.h"
+#include "nrf_axon_model_okay_nordic_.h"
 
 #include "instrumentation.h"
 #include "mel_test_vector.h"
