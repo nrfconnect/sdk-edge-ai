@@ -9,6 +9,7 @@
 #   model_ota_axon_inspect()
 #   model_ota_axon_add_app_stub()
 #   model_ota_axon_add_binding_table()
+#   model_ota_axon_add_image_header()
 
 include_guard(GLOBAL)
 
@@ -18,6 +19,7 @@ set(MODEL_OTA_AXON_PROBE_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_probe
 set(MODEL_OTA_AXON_SLOT_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_slot.c)
 set(MODEL_OTA_AXON_APP_STUB_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_app_stub.c)
 set(MODEL_OTA_AXON_BINDING_TABLE_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_binding_table.S)
+set(MODEL_OTA_AXON_IMAGE_HEADER_SRC ${MODEL_OTA_LIB_DIR}/image/axon/model_ota_axon_image_header.c)
 set(MODEL_OTA_AXON_ELF ${MODEL_OTA_TOOLS_DIR}/axon_elf.py)
 
 #
@@ -198,4 +200,52 @@ function(model_ota_axon_add_binding_table)
   target_include_directories(${lib} PRIVATE ${BT_WORK_DIR})
   add_dependencies(${lib} zephyr_generated_headers model_ota_axon_binding_table_header)
   target_link_libraries(model_ota PRIVATE ${lib})
+endfunction()
+
+# Add the header of the Axon model image of one model slot as the object library
+# model_ota_axon_image_header_<id>, for model_ota_add_image(). Not linked into the firmware.
+#
+# Usage:
+#   model_ota_axon_add_image_header(TARGET <id> WORK_DIR <dir> HEADER <header>
+#                                   PARTITION_NODELABEL <label> VERSION <n> [NAME <name>])
+#
+# TARGET <id>                  : OTA slot ID, from model_ota_axon_inspect()
+# WORK_DIR <dir>               : WORK_DIR passed to model_ota_axon_inspect()
+# HEADER <header>              : Absolute path of the generated Axon model header
+# PARTITION_NODELABEL <label>  : Devicetree node label of the model partition of the model slot
+# VERSION <n>                  : Model version stored in the image, a 32-bit number
+# NAME <name>                  : Model name stored in the image (default: <id>)
+#
+function(model_ota_axon_add_image_header)
+  set(oneValueArgs TARGET WORK_DIR HEADER PARTITION_NODELABEL VERSION NAME)
+  cmake_parse_arguments(IH "" "${oneValueArgs}" "" ${ARGN})
+
+  zephyr_check_no_arguments(model_ota_axon_add_image_header ${IH_UNPARSED_ARGUMENTS})
+  zephyr_check_arguments_required_all(model_ota_axon_add_image_header IH
+                                      TARGET WORK_DIR HEADER PARTITION_NODELABEL VERSION)
+
+  if(NOT DEFINED IH_NAME)
+    set(IH_NAME ${IH_TARGET})
+  endif()
+
+  dt_nodelabel(node NODELABEL ${IH_PARTITION_NODELABEL} REQUIRED)
+  dt_reg_addr(addr PATH ${node})
+  get_filename_component(header_dir ${IH_HEADER} DIRECTORY)
+
+  set(lib model_ota_axon_image_header_${IH_TARGET})
+
+  add_library(${lib} OBJECT ${MODEL_OTA_AXON_IMAGE_HEADER_SRC})
+  target_link_libraries(${lib} PRIVATE zephyr_interface)
+  target_include_directories(${lib} PRIVATE
+    ${MODEL_OTA_LIB_DIR}/include
+    ${IH_WORK_DIR}
+    ${header_dir}
+  )
+  target_compile_definitions(${lib} PRIVATE
+    MODEL_OTA_PARTITION_BASE=${addr}u
+    MODEL_OTA_IMAGE_OFFSET=${MODEL_OTA_IMAGE_OFFSET}
+    MODEL_IMAGE_NAME=\"${IH_NAME}\"
+    MODEL_IMAGE_VERSION=${IH_VERSION}u
+  )
+  add_dependencies(${lib} zephyr_generated_headers model_ota_axon_metadata_${IH_TARGET})
 endfunction()
