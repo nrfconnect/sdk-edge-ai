@@ -4,9 +4,11 @@
 # SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
 #
 
-# Axon model metadata helpers:
+# Axon model metadata and firmware-side helpers:
 #   model_ota_axon_add_probe()
 #   model_ota_axon_inspect()
+#   model_ota_axon_add_app_stub()
+#   model_ota_axon_add_binding_table()
 
 include_guard(GLOBAL)
 
@@ -14,6 +16,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/../common.cmake)
 
 set(MODEL_OTA_AXON_PROBE_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_probe.c)
 set(MODEL_OTA_AXON_SLOT_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_slot.c)
+set(MODEL_OTA_AXON_APP_STUB_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_app_stub.c)
+set(MODEL_OTA_AXON_BINDING_TABLE_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_binding_table.S)
 set(MODEL_OTA_AXON_ELF ${MODEL_OTA_TOOLS_DIR}/axon_elf.py)
 
 #
@@ -117,4 +121,81 @@ function(model_ota_axon_inspect)
   set(${AI_TARGET}_AXON_PRIVATE_HEADER ${private_h} PARENT_SCOPE)
   set(${AI_TARGET}_AXON_PUBLIC_HEADER ${public_h} PARENT_SCOPE)
   set(${AI_TARGET}_AXON_MODEL_METADATA ${model_metadata} PARENT_SCOPE)
+endfunction()
+
+#
+# Add the firmware-owned storage of one Axon model slot as the object library
+# model_ota_axon_storage_<id>, linked into the model_ota library. An object library, so the
+# storage is in the link wherever the binding table that references it lands in the archive order.
+#
+# Usage:
+#   model_ota_axon_add_app_stub(TARGET <id> WORK_DIR <dir>)
+#
+# TARGET <id>               : OTA slot ID, from model_ota_axon_inspect()
+# WORK_DIR <dir>            : WORK_DIR passed to model_ota_axon_inspect()
+#
+function(model_ota_axon_add_app_stub)
+  set(oneValueArgs TARGET WORK_DIR)
+  cmake_parse_arguments(AS "" "${oneValueArgs}" "" ${ARGN})
+
+  zephyr_check_no_arguments(model_ota_axon_add_app_stub ${AS_UNPARSED_ARGUMENTS})
+  zephyr_check_arguments_required_all(model_ota_axon_add_app_stub AS TARGET WORK_DIR)
+
+  set(lib model_ota_axon_storage_${AS_TARGET})
+
+  add_library(${lib} OBJECT ${MODEL_OTA_AXON_APP_STUB_SRC})
+  target_link_libraries(${lib} PRIVATE zephyr_interface)
+  target_include_directories(${lib} PRIVATE ${AS_WORK_DIR})
+  add_dependencies(${lib} zephyr_generated_headers model_ota_axon_metadata_${AS_TARGET})
+  target_link_libraries(model_ota PRIVATE ${lib})
+endfunction()
+
+#
+# Add the firmware binding table shared by all Axon model slots as the static library
+# model_ota_axon_binding_table, linked into the model_ota library. Call once, after every slot.
+#
+# Usage:
+#   model_ota_axon_add_binding_table(WORK_DIR <dir> MODEL_METADATA <file>... [DEPENDS <target>...])
+#
+# WORK_DIR <dir>            : Output directory for the generated binding table header
+# MODEL_METADATA <file>...  : <id>_AXON_MODEL_METADATA of every slot, from
+#                             model_ota_axon_inspect()
+# DEPENDS <target>...       : Targets that generate the model metadata files
+#
+function(model_ota_axon_add_binding_table)
+  set(oneValueArgs WORK_DIR)
+  set(multiValueArgs MODEL_METADATA DEPENDS)
+  cmake_parse_arguments(BT "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+  zephyr_check_no_arguments(model_ota_axon_add_binding_table ${BT_UNPARSED_ARGUMENTS})
+  zephyr_check_arguments_required_all(model_ota_axon_add_binding_table BT WORK_DIR MODEL_METADATA)
+
+  set(binding_h ${BT_WORK_DIR}/model_ota_axon_binding_table.h)
+  set(binding_cmd
+    ${PYTHON_EXECUTABLE} ${MODEL_OTA_AXON_ELF} binding-table
+    --output ${binding_h}
+  )
+  foreach(model_metadata ${BT_MODEL_METADATA})
+    list(APPEND binding_cmd --model-metadata ${model_metadata})
+  endforeach()
+
+  add_custom_command(
+    OUTPUT ${binding_h}
+    COMMAND ${binding_cmd}
+    DEPENDS ${BT_MODEL_METADATA} ${MODEL_OTA_AXON_ELF} ${MODEL_OTA_TOOLS_DIR}/model_contract.py
+    COMMENT "Generating Axon binding table"
+    VERBATIM
+  )
+  add_custom_target(model_ota_axon_binding_table_header DEPENDS ${binding_h})
+  if(BT_DEPENDS)
+    add_dependencies(model_ota_axon_binding_table_header ${BT_DEPENDS})
+  endif()
+
+  set(lib model_ota_axon_binding_table)
+
+  add_library(${lib} STATIC ${MODEL_OTA_AXON_BINDING_TABLE_SRC})
+  target_link_libraries(${lib} PRIVATE zephyr_interface)
+  target_include_directories(${lib} PRIVATE ${BT_WORK_DIR})
+  add_dependencies(${lib} zephyr_generated_headers model_ota_axon_binding_table_header)
+  target_link_libraries(model_ota PRIVATE ${lib})
 endfunction()
