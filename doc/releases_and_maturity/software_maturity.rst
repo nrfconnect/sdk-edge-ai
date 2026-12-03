@@ -22,61 +22,192 @@ Maturity definitions follow the |NCS| categories documented in the :ref:`nrf:sof
 Library and integration maturity
 ********************************
 
+The following tables list the maturity of on-device components per SoC series.
+
 .. role:: subitem
    :class: sub-item
 
-.. list-table:: Core component maturity
-   :header-rows: 1
-   :widths: 20 55 10
+.. tabs::
 
-   * - Component
+   .. group-tab:: nRF54L Series
+
+      .. list-table:: On-device component maturity
+         :header-rows: 1
+         :widths: auto
+
+         * - Component
+           - `nRF54LM20B`_
+           - :ref:`Other nRF54L Series SoCs <nrf:ug_nrf54l>`
+         * - **Edge AI solution support**
+           -
+           -
+         * - :ref:`nrf_edgeai_lib`
+           - Supported
+           - Supported\ :sup:`1`
+         * - :subitem:`With Axon NPU models`
+           - Supported
+           - --
+         * - :subitem:`With Neuton CPU models`
+           - Supported
+           - Supported\ :sup:`1`
+         * - :ref:`Axon NPU driver <lib_axon>`
+           - Supported
+           - --
+         * - :subitem:`Compiled TFLite model inference`
+           - Supported
+           - --
+         * - :subitem:`Axon DSP intrinsics`
+           - Supported
+           - --
+         * - :ref:`edge_impulse_integration`
+           - Experimental
+           - Experimental\ :sup:`1`
+         * - :subitem:`With CPU inference`
+           - Experimental
+           - Experimental\ :sup:`1`
+         * - :subitem:`With Axon NPU inference`
+           - Experimental
+           - --
+         * - **Edge AI feature support**
+           -
+           -
+         * - :ref:`Model observability <nrf_edgeai_obsv_lib>`
+           - Experimental
+           - Experimental\ :sup:`1`
+
+   .. group-tab:: nRF54H Series
+
+      .. list-table:: On-device component maturity
+         :header-rows: 1
+         :widths: auto
+
+         * - Component
+           - :ref:`nRF54H20 <nrf:ug_nrf54h>`
+         * - **Edge AI solution support**
+           -
+         * - :ref:`nrf_edgeai_lib`
+           - Supported
+         * - :subitem:`With Axon NPU models`
+           - --
+         * - :subitem:`With Neuton CPU models`
+           - Supported
+         * - :ref:`Axon NPU driver <lib_axon>`
+           - --
+         * - :subitem:`Compiled TFLite model inference`
+           - --
+         * - :subitem:`Axon DSP intrinsics`
+           - --
+         * - :ref:`edge_impulse_integration`
+           - Experimental\ :sup:`1`
+         * - :subitem:`With CPU inference`
+           - Experimental\ :sup:`1`
+         * - :subitem:`With Axon NPU inference`
+           - --
+         * - **Edge AI feature support**
+           -
+         * - :ref:`Model observability <nrf_edgeai_obsv_lib>`
+           - Experimental\ :sup:`1`
+
+   .. group-tab:: nRF71 Series
+
+      .. list-table:: On-device component maturity
+         :header-rows: 1
+         :widths: auto
+
+         * - Component
+           - `nRF7120E`_
+           - :ref:`Other nRF71 Series SoCs <nrf:ug_nrf71>`
+         * - **Edge AI solution support**
+           -
+           -
+         * - :ref:`nrf_edgeai_lib`
+           - Supported
+           - Supported\ :sup:`1`
+         * - :subitem:`With Axon NPU models`
+           - Supported
+           - --
+         * - :subitem:`With Neuton CPU models`
+           - Supported\ :sup:`1`
+           - Supported\ :sup:`1`
+         * - :ref:`Axon NPU driver <lib_axon>`
+           - Supported
+           - --
+         * - :subitem:`Compiled TFLite model inference`
+           - Supported
+           - --
+         * - :subitem:`Axon DSP intrinsics`
+           - Supported
+           - --
+         * - :ref:`edge_impulse_integration`
+           - Experimental\ :sup:`1`
+           - Experimental\ :sup:`1`
+         * - :subitem:`With CPU inference`
+           - Experimental\ :sup:`1`
+           - Experimental\ :sup:`1`
+         * - :subitem:`With Axon NPU inference`
+           - --
+           - --
+         * - **Edge AI feature support**
+           -
+           -
+         * - :ref:`Model observability <nrf_edgeai_obsv_lib>`
+           - Experimental
+           - Experimental\ :sup:`1`
+
+   .. group-tab:: nRF91 Series
+
+      .. list-table:: On-device component maturity
+         :header-rows: 1
+         :widths: auto
+
+         * - Component
+           - :ref:`nRF91 Series SoCs <nrf:ug_nrf91>`
+         * - **Edge AI solution support**
+           -
+         * - :ref:`nrf_edgeai_lib`
+           - Supported\ :sup:`1`
+         * - :subitem:`With Axon NPU models`
+           - --
+         * - :subitem:`With Neuton CPU models`
+           - Supported\ :sup:`1`
+         * - :ref:`Axon NPU driver <lib_axon>`
+           - --
+         * - :subitem:`Compiled TFLite model inference`
+           - --
+         * - :subitem:`Axon DSP intrinsics`
+           - --
+         * - :ref:`edge_impulse_integration`
+           - Experimental\ :sup:`1`
+         * - :subitem:`With CPU inference`
+           - Experimental\ :sup:`1`
+         * - :subitem:`With Axon NPU inference`
+           - --
+         * - **Edge AI feature support**
+           -
+         * - :ref:`Model observability <nrf_edgeai_obsv_lib>`
+           - Experimental\ :sup:`1`
+
+| 1. Not verified on this SoC or on all SoCs in this group.
+
+Tool maturity
+*************
+
+The following table lists the maturity of host-side tools.
+These tools do not depend on the target SoC.
+
+.. list-table:: Host tool maturity
+   :header-rows: 1
+   :widths: 25 60 15
+
+   * - Tool
      - Scope
      - Maturity
-   * - **Edge AI solution support**
-     -
-     -
-   * - |EAILib|
-     - End-to-end pipeline for Nordic Edge AI Lab models in |NCS| applications.
+   * - Axon NPU simulator
+     - Host-based software simulator for Axon NPU enabling models development and testing without hardware.
      - Supported
-   * - :subitem:`with Axon`
-     - Axon NPU path for models exported from Nordic Edge AI Lab.
-     - Supported
-   * - :subitem:`with Neuton`
-     - Neuton CPU path for models on Cortex-M4/M33 targets.
-     - Supported
-   * - Axon NPU driver
-     - On-device execution through the Axon driver API.
-     - Supported
-   * - :subitem:`Driver inference`
-     - Inference on compiled neural network models.
-     - Supported
-   * - :subitem:`Driver intrinsics`
-     - Discrete signal-processing algorithms using hardware-accelerated DSP primitives.
-     - Supported
-   * - Axon simulator
-     - Host-based software simulator for Axon development and testing without hardware.
-     - Supported
-   * - |EI| integration
-     - Deployment of |EI| models as a Zephyr module in |NCS| applications.
-     - Experimental
-   * - :subitem:`CPU`
-     - |EI| model inference on Cortex-M CPU targets.
-     - Experimental
-   * - :subitem:`Axon`
-     - |EI| model inference on Axon NPU targets.
-     - Experimental
-   * - **Edge AI feature support**
-     -
-     -
-   * - Model observability
-     - Runtime metrics collection through :ref:`nrf_edgeai_obsv_lib` and optional Memfault transport.
-     - Experimental
-   * - **Tool support**
-     -
-     -
    * - Axon NPU TFLite compiler
      - Host-side compilation of TFLite models into Axon model artifacts.
      - Supported
    * - :ref:`Data Forwarder Host tool <data_forwarder_host_tool>`
-     - Desktop GUI for receiving, visualizing, and exporting sensor data from the data forwarder sample.
+     - Desktop GUI for receiving, visualizing, and exporting sensor data from the data forwarder protocol.
      - Experimental
