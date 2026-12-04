@@ -4,7 +4,8 @@
 # SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
 #
 
-"""Inspect Axon probe ELFs and emit OTA slot headers and the firmware binding table.
+"""Inspect Axon probe ELFs and emit OTA slot headers, the firmware binding table and the
+PROVIDE() linker script for model image links.
 
 NAMING_CONTRACT
 ---------------
@@ -33,7 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from elf_symbols import ElfSymbol, SymbolIndex, load_symbol_index
-from helpers import atomic_write_if_changed
+from helpers import CONTEXT_BINDINGS_KEY, atomic_write_if_changed
 from model_contract import symbol_name_hash
 
 SCHEMA_CONFIG_VERSION = 0
@@ -390,6 +391,33 @@ def render_binding_symbols_json(symbols: Sequence[str]) -> str:
     return json.dumps({"binding_symbols": list(symbols)}, indent=2) + "\n"
 
 
+def load_context_bindings(context_path: Path) -> dict[str, int]:
+    """Load the symbol bindings from a context file."""
+    context = json.loads(context_path.read_text(encoding="utf-8"))
+    bindings = context.get(CONTEXT_BINDINGS_KEY)
+    if bindings is None:
+        raise ValueError(
+            f"{context_path}: no {CONTEXT_BINDINGS_KEY}; the firmware has no Axon binding table"
+        )
+    if not isinstance(bindings, dict) or not all(
+        isinstance(name, str) and isinstance(address, int) for name, address in bindings.items()
+    ):
+        raise ValueError(
+            f"{context_path}: {CONTEXT_BINDINGS_KEY} must map symbol names to addresses"
+        )
+    return bindings
+
+
+def render_provide_script(bindings: dict[str, int]) -> str:
+    """Render the linker script with a PROVIDE() for every bindable firmware symbol.
+
+    A model referencing an app symbol the firmware does not bind fails the image link with an
+    undefined reference.
+    """
+    lines = [f"PROVIDE({symbol} = 0x{address:X});" for symbol, address in sorted(bindings.items())]
+    return "\n".join(lines) + "\n"
+
+
 def cmd_inspect(args: argparse.Namespace) -> int:
     """Run the inspect subcommand for one probe.
 
@@ -420,6 +448,15 @@ def cmd_binding_table(args: argparse.Namespace) -> int:
     atomic_write_if_changed(args.output, header)
     if args.symbols_json is not None:
         atomic_write_if_changed(args.symbols_json, render_binding_symbols_json(symbols))
+    return 0
+
+
+def cmd_provide(args: argparse.Namespace) -> int:
+    """Write the linker script for the firmware's binding table."""
+    if not args.context.is_file():
+        raise ValueError(f"firmware context not found: {args.context}")
+    bindings = load_context_bindings(args.context)
+    atomic_write_if_changed(args.output, render_provide_script(bindings))
     return 0
 
 
@@ -510,6 +547,25 @@ def create_parser() -> argparse.ArgumentParser:
         help="output JSON with the merged binding symbol names",
     )
     binding_table.set_defaults(func=cmd_binding_table)
+
+    provide = sub.add_parser(
+        "provide",
+        help="emit a PROVIDE() linker script of the firmware binding table",
+        allow_abbrev=False,
+    )
+    provide.add_argument(
+        "--context",
+        type=Path,
+        required=True,
+        help="model_ota_context.json of the firmware the model image is built for",
+    )
+    provide.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="output linker script with PROVIDE() per symbol",
+    )
+    provide.set_defaults(func=cmd_provide)
 
     return parser
 
