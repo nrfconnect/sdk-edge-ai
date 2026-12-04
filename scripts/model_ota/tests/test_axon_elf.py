@@ -6,8 +6,9 @@
 
 """Unit tests for axon_elf.
 
-Every test works on hand-built symbols for a model called demo; FULL_PROBE holds every symbol
-the naming contract allows, and _probe() derives variants from it.
+Every test works on hand-built symbols for a model called demo: FULL_PROBE holds every symbol
+the naming contract allows, and _probe() derives variants from it. File tests write their
+inputs to tmp_path, and CLI tests mock every function the subcommand calls.
 """
 
 import dataclasses
@@ -545,6 +546,61 @@ class TestRenderBindingSymbolsJson:
         assert json.loads(text) == {"binding_symbols": list(symbols)}
 
 
+class TestLoadContextBindings:
+    """load_context_bindings on firmware context files."""
+
+    BINDINGS = {DRIVER_CALL.name: 0x12345678, INPUT_VECTORS.name: 0x23456789}
+
+    @staticmethod
+    def _context(tmp_path: Path, context: dict) -> Path:
+        path = tmp_path / "model_ota_context.json"
+        path.write_text(json.dumps(context), encoding="utf-8")
+        return path
+
+    def test_load_returns_bindings(self, tmp_path: Path) -> None:
+        path = self._context(tmp_path, {axon_elf.CONTEXT_BINDINGS_KEY: self.BINDINGS})
+
+        assert axon_elf.load_context_bindings(path) == self.BINDINGS
+
+    def test_load_rejects_missing_bindings(self, tmp_path: Path) -> None:
+        path = self._context(tmp_path, {"format_version": 0})
+
+        with pytest.raises(ValueError, match=f"no {axon_elf.CONTEXT_BINDINGS_KEY}"):
+            axon_elf.load_context_bindings(path)
+
+    @pytest.mark.parametrize(
+        "bindings",
+        (
+            pytest.param([DRIVER_CALL.name, 0x12345678], id="not-a-dict"),
+            pytest.param({DRIVER_CALL.name: "0x12345678"}, id="address-not-an-int"),
+        ),
+    )
+    def test_load_rejects_bad_bindings(self, tmp_path: Path, bindings: object) -> None:
+        path = self._context(tmp_path, {axon_elf.CONTEXT_BINDINGS_KEY: bindings})
+
+        with pytest.raises(ValueError, match="must map symbol names to addresses"):
+            axon_elf.load_context_bindings(path)
+
+
+class TestRenderProvideScript:
+    """Contents of the PROVIDE() linker script."""
+
+    def test_render_provides_each_binding(self) -> None:
+        script = axon_elf.render_provide_script({DRIVER_CALL.name: 0x12345678})
+
+        assert script == f"PROVIDE({DRIVER_CALL.name} = 0x12345678);\n"
+
+    def test_render_sorts_symbols(self) -> None:
+        bindings = {DRIVER_CALL.name: 0x12345678, INPUT_VECTORS.name: 0x23456789}
+
+        lines = axon_elf.render_provide_script(bindings).splitlines()
+
+        assert lines == [
+            f"PROVIDE({INPUT_VECTORS.name} = 0x23456789);",
+            f"PROVIDE({DRIVER_CALL.name} = 0x12345678);",
+        ]
+
+
 class InspectPaths(NamedTuple):
     """Files the inspect subcommand reads and writes."""
 
@@ -767,3 +823,58 @@ class TestBindingTableCli:
 
         assert excinfo.value.code == 2
         mocks["merge_keep_symbols"].assert_not_called()
+
+
+class TestProvideCli:
+    """The provide subcommand: argument wiring, with every collaborator mocked."""
+
+    @pytest.fixture(name="mocks")
+    def mocks_fixture(self) -> Iterator[dict[str, MagicMock]]:
+        """Every axon_elf function cmd_provide calls, autospecced, keyed by name."""
+        names = ("load_context_bindings", "render_provide_script", "atomic_write_if_changed")
+        patchers = [patch.object(axon_elf, name, autospec=True) for name in names]
+        mocks = dict(zip(names, (patcher.start() for patcher in patchers), strict=True))
+        mocks["render_provide_script"].return_value = "script"
+        yield mocks
+        for patcher in patchers:
+            patcher.stop()
+
+    def test_wires_arguments_through(self, mocks: dict[str, MagicMock], tmp_path: Path) -> None:
+        context = tmp_path / "model_ota_context.json"
+        context.touch()
+        output = tmp_path / "axon_bindings.ld"
+        argv = (
+            "provide",
+            "--context",
+            str(context),
+            "--output",
+            str(output),
+        )
+
+        result = axon_elf.main(argv)
+
+        assert result == 0
+        mocks["load_context_bindings"].assert_called_once_with(context)
+        mocks["render_provide_script"].assert_called_once_with(
+            mocks["load_context_bindings"].return_value
+        )
+        assert mocks["atomic_write_if_changed"].call_args_list == [((output, "script"),)]
+
+    def test_missing_context_exits_with_usage_error(
+        self, mocks: dict[str, MagicMock], tmp_path: Path
+    ) -> None:
+        context = tmp_path / "missing_context.json"
+        output = tmp_path / "axon_bindings.ld"
+        argv = (
+            "provide",
+            "--context",
+            str(context),
+            "--output",
+            str(output),
+        )
+
+        with pytest.raises(SystemExit) as excinfo:
+            axon_elf.main(argv)
+
+        assert excinfo.value.code == 2
+        mocks["load_context_bindings"].assert_not_called()
