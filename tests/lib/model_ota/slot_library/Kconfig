@@ -1,0 +1,13 @@
+#
+# Copyright (c) 2026 Nordic Semiconductor ASA
+#
+# SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
+#
+
+config TEST_MODEL_OTA_GUARD
+	bool "Test the slot loaders with the model access guard"
+
+configdefault MODEL_OTA_GUARD
+	default y if TEST_MODEL_OTA_GUARD
+
+source "Kconfig.zephyr"

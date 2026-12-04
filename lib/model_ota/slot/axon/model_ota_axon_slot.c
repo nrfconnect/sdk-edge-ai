@@ -30,6 +30,7 @@ MODEL_OTA_AXON_LOAD_DECL(MODEL_OTA_SLOT_TARGET)
 		.packed_output_cap = MODEL_OTA_AXON_PACKED_OUTPUT_BYTES,
 		.input_vector_cap = MODEL_OTA_AXON_INPUT_VECTOR_CAP,
 	};
+	enum model_image_result rc;
 
 	if (out_model == NULL) {
 		return MODEL_IMAGE_ERR_INVALID_ARG;
@@ -37,6 +38,14 @@ MODEL_OTA_AXON_LOAD_DECL(MODEL_OTA_SLOT_TARGET)
 
 	*out_model = NULL;
 
-	return model_image_load_axon(MODEL_OTA_IMAGE_ADDR, MODEL_OTA_IMAGE_MAX_SIZE, &expect,
-				     out_model);
+	if (!model_ota_slot_guard_acquire()) {
+		return MODEL_IMAGE_ERR_UPDATE_IN_PROGRESS;
+	}
+
+	rc = model_image_load_axon(MODEL_OTA_IMAGE_ADDR, MODEL_OTA_IMAGE_MAX_SIZE, &expect,
+				   out_model);
+
+	model_ota_slot_guard_release();
+
+	return rc;
 }
