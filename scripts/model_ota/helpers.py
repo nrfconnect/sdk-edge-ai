@@ -11,6 +11,8 @@ import os
 import tempfile
 from pathlib import Path
 
+CONTEXT_BINDINGS_KEY = "axon_bindings"
+
 
 def atomic_write_if_changed(path: Path, data: str) -> None:
     """Write path with data atomically, leaving it untouched when the contents match.
