@@ -20,6 +20,26 @@ config MODEL_OTA_AXON
 	help
 	  Load compiled Axon models from model images.
 
+config MODEL_OTA_GUARD
+	bool
+	help
+	  Device-wide reader guard around model access. The model slot loaders hold it while they
+	  read a model partition, and applications hold it around inference with
+	  model_ota_guard_acquire() and model_ota_guard_release(). A model update blocks new
+	  readers and waits for the active ones to finish before it writes the model partition.
+
+if MODEL_OTA_GUARD
+
+config MODEL_OTA_GUARD_DRAIN_TIMEOUT_MS
+	int "Timeout to wait for model access before rejecting a model update (ms)"
+	default 200
+	range 100 30000
+	help
+	  When a model update starts, the library waits this long for active model access to
+	  finish before rejecting the update.
+
+endif # MODEL_OTA_GUARD
+
 module = MODEL_OTA
 module-str = Model OTA
 source "subsys/logging/Kconfig.template.log_config"

@@ -4,10 +4,15 @@
 # SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
 #
 
+common:
+  tags: edgeai model_ota axon
+  platform_allow:
+    - nrf54lm20dk/nrf54lm20b/cpuapp
+  integration_platforms:
+    - nrf54lm20dk/nrf54lm20b/cpuapp
+
 tests:
-  edgeai.model_ota.slot_library:
-    tags: edgeai model_ota axon
-    platform_allow:
-      - nrf54lm20dk/nrf54lm20b/cpuapp
-    integration_platforms:
-      - nrf54lm20dk/nrf54lm20b/cpuapp
+  edgeai.model_ota.slot_library: {}
+  edgeai.model_ota.slot_library.guard:
+    extra_configs:
+      - CONFIG_TEST_MODEL_OTA_GUARD=y
