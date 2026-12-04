@@ -9,6 +9,8 @@ cmake_minimum_required(VERSION 3.20.0)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(axon_low_power)
 
+zephyr_include_directories(${ZEPHYR_EDGE_AI_MODULE_DIR}/tests/axon/compiled_models)
+
 target_include_directories(app PRIVATE src/instrumentation)
 
 target_sources(app PRIVATE

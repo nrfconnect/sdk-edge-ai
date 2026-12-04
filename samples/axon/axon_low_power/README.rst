@@ -21,7 +21,7 @@ The sample supports the following development kits:
 Overview
 ********
 
-The sample loads the ``okay_nordic`` wakeword model (compiled to :file:`src/generated/nrf_axon_model_okay_nordic.h` by the :ref:`Axon NPU Compiler <axon_npu_tflite_compiler>`) and a set of 102 reference mel-spectrogram frames stored in the :file:`src/mel_test_vector.c` file.
+The sample loads the ``okay_nordic`` wakeword model from :file:`tests/axon/compiled_models/nrf_axon_model_okay_nordic_.h` and a set of 102 reference mel-spectrogram frames stored in the :file:`src/mel_test_vector.c` file.
 Those frames were captured from a real "okay nordic" utterance using the ``ww_kws`` application.
 The model carries approximately 25 KB of int8 weights across 12 layers and maintains 6 persistent recurrent-state buffers, making it representative of a real production wakeword model.
 
