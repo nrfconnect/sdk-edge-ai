@@ -14,11 +14,14 @@
  * header preceding the model image.
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include <zephyr/devicetree.h>
 #include <zephyr/sys/util.h>
 #include <zephyr/toolchain.h>
+
+#include <model_ota/model_ota_guard.h>
 
 #include "model_image.h"
 
@@ -66,5 +69,21 @@ BUILD_ASSERT(MODEL_OTA_PARTITION_SIZE >= MODEL_OTA_IMAGE_OFFSET + sizeof(struct 
  */
 #define MODEL_OTA_CONTRACT_HASH_EXPORT(hash)                                                       \
 	__used static const uint32_t model_ota_contract_hash = (hash)
+
+static inline bool model_ota_slot_guard_acquire(void)
+{
+#if defined(CONFIG_MODEL_OTA_GUARD)
+	return model_ota_guard_acquire() == 0;
+#else
+	return true;
+#endif
+}
+
+static inline void model_ota_slot_guard_release(void)
+{
+#if defined(CONFIG_MODEL_OTA_GUARD)
+	model_ota_guard_release();
+#endif
+}
 
 #endif /* MODEL_OTA_MODEL_OTA_SLOT_H_ */

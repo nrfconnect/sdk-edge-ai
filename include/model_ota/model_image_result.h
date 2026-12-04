@@ -44,6 +44,8 @@ enum model_image_result {
 	MODEL_IMAGE_ERR_BINDING_MISMATCH = -9,
 	/** The Axon model is missing or failed validation. */
 	MODEL_IMAGE_ERR_AXON_VALIDATE = -10,
+	/** A model update started, so the model partition must not be read until reset. */
+	MODEL_IMAGE_ERR_UPDATE_IN_PROGRESS = -11,
 };
 
 #ifdef __cplusplus
