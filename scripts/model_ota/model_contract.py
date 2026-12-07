@@ -4,9 +4,12 @@
 # SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
 #
 
-"""String hashes shared by the model OTA host tools."""
+"""Constants and string hashes shared by the model OTA host tools."""
 
 import hashlib
+
+# Mirrors MODEL_IMAGE_FORMAT_VERSION in lib/model_ota/include/model_image.h.
+MODEL_IMAGE_FORMAT_VERSION = 0
 
 
 def _hash32(text: str) -> int:
