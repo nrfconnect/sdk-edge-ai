@@ -13,7 +13,7 @@ include(${ZEPHYR_EDGE_AI_MODULE_DIR}/lib/model_ota/cmake/backends/axon.cmake)
 include(${ZEPHYR_EDGE_AI_MODULE_DIR}/lib/model_ota/cmake/image.cmake)
 
 set(MODEL_HEADER
-    ${ZEPHYR_EDGE_AI_MODULE_DIR}/samples/axon/axon_low_power/src/generated/nrf_axon_model_okay_nordic.h)
+    ${ZEPHYR_EDGE_AI_MODULE_DIR}/tests/axon/compiled_models/nrf_axon_model_okay_nordic_.h)
 get_filename_component(MODEL_HEADER_NAME ${MODEL_HEADER} NAME)
 set(MODEL_NAME okay_nordic_v1)
 set(WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/model_ota/okay_nordic)
