@@ -1,0 +1,66 @@
+/*
+ * Copyright (c) 2026 Nordic Semiconductor ASA
+ *
+ * SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
+ */
+
+&axon {
+	status = "okay";
+};
+
+/* Shrink the application slots to make room for the model partitions. */
+&slot0_partition {
+	reg = <0x10000 DT_SIZE_K(512)>;
+};
+
+&slot1_partition {
+	reg = <0x90000 DT_SIZE_K(512)>;
+};
+
+&cpuapp_rram {
+	partitions {
+		slot2_partition: slot3_partition: model_first_storage: partition@110000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x110000 DT_SIZE_K(16)>;
+		};
+
+		slot4_partition: slot5_partition: model_second_storage: partition@114000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x114000 DT_SIZE_K(16)>;
+		};
+	};
+};
+
+/ {
+	aliases {
+		model-ota-mcuboot = &b0_mcuboot;
+	};
+
+	bootchain {
+		b0_mcuboot: mcuboot {
+			compatible = "nordic,mcuboot";
+			partitions = <&boot_partition>;
+
+			images {
+				app {
+					compatible = "nordic,mcuboot-image";
+					image-index = <0>;
+					partitions = <&slot0_partition &slot1_partition>;
+				};
+
+				/* Listed out of index order, to check the lookup by partition. */
+				model_second {
+					compatible = "nordic,mcuboot-image";
+					image-index = <2>;
+					partitions = <&slot4_partition &slot5_partition>;
+				};
+
+				model_first {
+					compatible = "nordic,mcuboot-image";
+					image-index = <1>;
+					partitions = <&slot2_partition &slot3_partition>;
+				};
+			};
+		};
+	};
+};

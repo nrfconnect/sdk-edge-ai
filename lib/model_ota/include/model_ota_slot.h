@@ -24,6 +24,8 @@
 #include <model_ota/model_ota_guard.h>
 
 #include "model_image.h"
+#include "model_ota_guarded_image.h"
+#include "model_ota_partition.h"
 
 #ifndef MODEL_OTA_SLOT_TARGET
 #error "MODEL_OTA_SLOT_TARGET must be defined"
@@ -69,6 +71,19 @@ BUILD_ASSERT(MODEL_OTA_PARTITION_SIZE >= MODEL_OTA_IMAGE_OFFSET + sizeof(struct 
  */
 #define MODEL_OTA_CONTRACT_HASH_EXPORT(hash)                                                       \
 	__used static const uint32_t model_ota_contract_hash = (hash)
+
+#if DT_HAS_COMPAT_STATUS_OKAY(nordic_mcuboot)
+/** MCUboot image index of the model partition. */
+#define MODEL_OTA_SLOT_IMAGE_INDEX MODEL_OTA_IMAGE_INDEX(MODEL_OTA_PARTITION_NODE)
+
+MODEL_OTA_IMAGE_INDEX_ASSERT(MODEL_OTA_PARTITION_NODE, STRINGIFY(MODEL_OTA_PARTITION_NODELABEL));
+
+/** Add the MCUboot image of the model slot to the table of guarded images. */
+#define MODEL_OTA_SLOT_REGISTER()                                                                  \
+	MODEL_OTA_GUARDED_IMAGE_DEFINE(MODEL_OTA_SLOT_IMAGE_INDEX, STRINGIFY(MODEL_OTA_SLOT_TARGET))
+#else
+#define MODEL_OTA_SLOT_REGISTER()
+#endif /* DT_HAS_COMPAT_STATUS_OKAY(nordic_mcuboot) */
 
 static inline bool model_ota_slot_guard_acquire(void)
 {
