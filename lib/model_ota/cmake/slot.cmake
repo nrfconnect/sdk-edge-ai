@@ -10,6 +10,19 @@ include_guard(GLOBAL)
 
 include(${CMAKE_CURRENT_LIST_DIR}/common.cmake)
 
+# Record that model slot TARGET owns the model partition at devicetree PARTITION_PATH. The key is
+# the node path, so two node labels of one node collide. A model partition is one MCUboot image, so
+# two model slots sharing it would also share an image index.
+function(model_ota_claim_partition target partition_path)
+  string(MAKE_C_IDENTIFIER "${partition_path}" key)
+  get_property(owner GLOBAL PROPERTY model_ota_partition_owner_${key})
+  if(owner)
+    message(FATAL_ERROR
+            "model_ota: model slots ${target} and ${owner} both use partition ${partition_path}")
+  endif()
+  set_property(GLOBAL PROPERTY model_ota_partition_owner_${key} ${target})
+endfunction()
+
 #
 # Add the loader of one model slot as the static library model_ota_slot_<id> and linked into the
 # model_ota library.
@@ -33,6 +46,9 @@ function(model_ota_add_slot_library)
   zephyr_check_no_arguments(model_ota_add_slot_library ${SL_UNPARSED_ARGUMENTS})
   zephyr_check_arguments_required_all(model_ota_add_slot_library SL
                                       TARGET SOURCE PARTITION_NODELABEL)
+
+  dt_nodelabel(partition_path NODELABEL ${SL_PARTITION_NODELABEL} REQUIRED)
+  model_ota_claim_partition(${SL_TARGET} ${partition_path})
 
   set(lib model_ota_slot_${SL_TARGET})
 
