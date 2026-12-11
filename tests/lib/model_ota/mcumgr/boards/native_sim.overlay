@@ -1,0 +1,88 @@
+/*
+ * Copyright (c) 2026 Nordic Semiconductor ASA
+ *
+ * SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
+ */
+
+/* NCS img_mgmt locates the running slot through zephyr,mapped-partition partitions. */
+/delete-node/ &boot_partition;
+/delete-node/ &slot0_partition;
+/delete-node/ &slot1_partition;
+/delete-node/ &scratch_partition;
+/delete-node/ &storage_partition;
+
+&flash0 {
+	/delete-node/ partitions;
+
+	partitions {
+		ranges;
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		boot_partition: partition@0 {
+			compatible = "zephyr,mapped-partition";
+			label = "mcuboot";
+			reg = <0x0 DT_SIZE_K(48)>;
+		};
+
+		slot0_partition: partition@c000 {
+			compatible = "zephyr,mapped-partition";
+			label = "image-0";
+			reg = <0xc000 DT_SIZE_K(512)>;
+		};
+
+		slot1_partition: partition@8c000 {
+			compatible = "zephyr,mapped-partition";
+			label = "image-1";
+			reg = <0x8c000 DT_SIZE_K(512)>;
+		};
+
+		/* Each model image is updated in place, so both of its slots are its partition. */
+		slot2_partition: slot3_partition: model_first_storage: partition@10c000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x10c000 DT_SIZE_K(16)>;
+		};
+
+		slot4_partition: slot5_partition: model_second_storage: partition@110000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x110000 DT_SIZE_K(16)>;
+		};
+	};
+};
+
+/ {
+	chosen {
+		zephyr,code-partition = &slot0_partition;
+	};
+
+	aliases {
+		model-ota-mcuboot = &b0_mcuboot;
+	};
+
+	bootchain {
+		b0_mcuboot: mcuboot {
+			compatible = "nordic,mcuboot";
+			partitions = <&boot_partition>;
+
+			images {
+				app {
+					compatible = "nordic,mcuboot-image";
+					image-index = <0>;
+					partitions = <&slot0_partition &slot1_partition>;
+				};
+
+				model_first {
+					compatible = "nordic,mcuboot-image";
+					image-index = <1>;
+					partitions = <&slot2_partition &slot3_partition>;
+				};
+
+				model_second {
+					compatible = "nordic,mcuboot-image";
+					image-index = <2>;
+					partitions = <&slot4_partition &slot5_partition>;
+				};
+			};
+		};
+	};
+};
