@@ -8,8 +8,10 @@
 
 import hashlib
 
-# Mirrors MODEL_IMAGE_FORMAT_VERSION in lib/model_ota/include/model_image.h.
+# Mirrors lib/model_ota/include/model_image.h.
 MODEL_IMAGE_FORMAT_VERSION = 0
+MODEL_IMAGE_MAGIC = 0xBF6D98BB
+MODEL_IMAGE_BACKEND_AXON = 1
 
 
 def _hash32(text: str) -> int:

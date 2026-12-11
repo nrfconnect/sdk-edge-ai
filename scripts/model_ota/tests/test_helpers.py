@@ -57,3 +57,38 @@ class TestAtomicWriteIfChanged:
 
         assert os.listdir(tmp_path) == ["header.h"]
         assert path.read_text(encoding="utf-8") == "old\n"
+
+
+class TestConfigIdentifier:
+    """config_identifier on generated configuration headers."""
+
+    MACRO_NAME = "MODEL_OTA_AXON_MODEL_SYM"
+
+    def test_reads_requested_identifier(self, tmp_path: Path) -> None:
+        path = tmp_path / "model_ota_axon_model_config.h"
+        path.write_text(
+            "#pragma once\n"
+            "#define MODEL_OTA_AXON_MODEL_SYM_EXTRA other_model\n"
+            "#define MODEL_OTA_AXON_MODEL_SYM model_demo\n"
+            "#define MODEL_OTA_AXON_PERSISTENT_VARS_CAP 0\n",
+            encoding="utf-8",
+        )
+
+        identifier = helpers.config_identifier(path, self.MACRO_NAME)
+
+        assert identifier == "model_demo"
+
+    @pytest.mark.parametrize(
+        "text",
+        (
+            pytest.param("#define MODEL_OTA_AXON_MODEL_SYM_EXTRA model_demo\n", id="missing"),
+            pytest.param("#define MODEL_OTA_AXON_MODEL_SYM 42\n", id="integer"),
+            pytest.param("#define MODEL_OTA_AXON_MODEL_SYM model_demo + 1\n", id="expression"),
+        ),
+    )
+    def test_rejects_missing_or_invalid_identifier(self, tmp_path: Path, text: str) -> None:
+        path = tmp_path / "model_ota_axon_model_config.h"
+        path.write_text(text, encoding="utf-8")
+
+        with pytest.raises(ValueError, match=f"expected '#define {self.MACRO_NAME} <identifier>'"):
+            helpers.config_identifier(path, self.MACRO_NAME)
