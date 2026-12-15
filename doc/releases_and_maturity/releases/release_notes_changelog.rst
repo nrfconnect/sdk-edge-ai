@@ -45,3 +45,4 @@ Changelog
     * :ref:`runtime_regression_sample` -- removed ``nrf52dk/nrf52832``, ``nrf52840dk/nrf52840``, and ``nrf5340dk/nrf5340/cpuapp``.
 
   * The support for the ``thingy53/nrf5340/cpuapp`` board target in the :ref:`Gesture Recognition application <app_gesture_recognition>`.
+  * The :file:`prj_release_no_ble.conf` build type for the ``nrf54l15tag/nrf54l15/cpuapp`` board target in the :ref:`Gesture Recognition application <app_gesture_recognition>`.
