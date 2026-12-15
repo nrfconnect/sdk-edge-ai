@@ -1,0 +1,62 @@
+/*
+ * Copyright (c) 2026 Nordic Semiconductor ASA
+ *
+ * SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
+ *
+ */
+
+/* Shrink the application slots to make room for the model partition. */
+/delete-node/ &slot0_partition;
+/delete-node/ &slot1_partition;
+
+&cpuapp_rram {
+	partitions {
+		slot0_partition: partition@10000 {
+			compatible = "zephyr,mapped-partition";
+			label = "image-0";
+			reg = <0x10000 DT_SIZE_K(936)>;
+		};
+
+		slot1_partition: partition@fa000 {
+			compatible = "zephyr,mapped-partition";
+			label = "image-1";
+			reg = <0xfa000 DT_SIZE_K(936)>;
+		};
+
+		slot2_partition: slot3_partition: model_okay_nordic_storage: partition@1e4000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x1e4000 DT_SIZE_K(64)>;
+		};
+	};
+};
+
+/ {
+	bootchain {
+		b0_mcuboot {
+			compatible = "nordic,mcuboot";
+			uuid-vid-required;
+			uuid-cid-required;
+			partitions = <&boot_partition>;
+
+			images {
+				application {
+					compatible = "nordic,mcuboot-image";
+					image-index = <0>;
+					uuid-vid = "nordicsemi.com", "nordicsemi.com";
+					uuid-cid = "edgeai_model_ota_test_app",
+						   "edgeai_model_ota_test_app";
+					partitions = <&slot0_partition &slot1_partition>;
+				};
+
+				model_image {
+					compatible = "nordic,mcuboot-image";
+					image-index = <1>;
+					uuid-vid = "nordicsemi.com", "nordicsemi.com";
+					uuid-cid = "edgeai_model_ota_test_model",
+						   "edgeai_model_ota_test_model";
+					partitions = <&slot2_partition &slot3_partition>;
+				};
+			};
+		};
+	};
+};
