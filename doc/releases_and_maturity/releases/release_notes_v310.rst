@@ -30,3 +30,7 @@ This release is based on the |NCS| release v3.4.3.
 * Fixed:
 
   * NCSDK-41900: Build failure in the :ref:`Hello Edge Impulse sample application <hello_ei_sample>` when using the Axon NPU model variant.
+
+* Removed:
+
+  * The :file:`prj_release_no_ble.conf` build type for the ``nrf54l15tag/nrf54l15/cpuapp`` board target in the :ref:`Gesture Recognition application <app_gesture_recognition>`.
