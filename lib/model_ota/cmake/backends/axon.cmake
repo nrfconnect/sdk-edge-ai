@@ -4,7 +4,11 @@
 # SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
 #
 
-# Axon model metadata and firmware-side helpers:
+# Full pipeline of one Axon model slot, for applications:
+#   model_ota_axon_model()
+#
+# Axon model metadata and firmware-side helpers the pipeline is built of. Use model_ota_axon_model()
+# instead:
 #   model_ota_axon_add_probe()
 #   model_ota_axon_inspect()
 #   model_ota_axon_add_app_stub()
@@ -14,6 +18,9 @@
 include_guard(GLOBAL)
 
 include(${CMAKE_CURRENT_LIST_DIR}/../common.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../slot.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../context.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../image.cmake)
 
 set(MODEL_OTA_AXON_PROBE_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_probe.c)
 set(MODEL_OTA_AXON_SLOT_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_slot.c)
@@ -21,6 +28,166 @@ set(MODEL_OTA_AXON_APP_STUB_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_ap
 set(MODEL_OTA_AXON_BINDING_TABLE_SRC ${MODEL_OTA_LIB_DIR}/slot/axon/model_ota_axon_binding_table.S)
 set(MODEL_OTA_AXON_IMAGE_HEADER_SRC ${MODEL_OTA_LIB_DIR}/image/axon/model_ota_axon_image_header.c)
 set(MODEL_OTA_AXON_ELF ${MODEL_OTA_TOOLS_DIR}/axon_elf.py)
+set(MODEL_OTA_AXON_BINDINGS_LD ${CMAKE_BINARY_DIR}/model_ota/axon_bindings.ld)
+
+#
+# Add one Axon model slot with every build step: the model metadata, the slot loader and storage
+# in the firmware, and the model image linked against the bindings of this firmware and signed
+# for MCUboot.
+#
+# Adds the public header model_ota/slots/<id>.h to the Zephyr include path. The signed image is
+# model_ota/<id>/model_image.signed.{bin,hex} in the build directory.
+#
+# Usage:
+#   model_ota_axon_model(TARGET <id> HEADER <header> PARTITION_NODELABEL <label> VERSION <x.y.z>
+#                        [NAME <name>] [PERSISTENT_VARS_CAP <n>] [ALLOCATE_PACKED_OUTPUT]
+#                        [UUID_VID <vid>] [UUID_CID <cid>])
+#
+# TARGET <id>                  : Model slot ID, the loader is model_ota_load_axon_<id>()
+# HEADER <header>              : Absolute path of the generated Axon model header
+# PARTITION_NODELABEL <label>  : Devicetree node label of the model partition of the model slot
+# VERSION <x.y.z>              : Model version. Written to the MCUboot header, and to the model
+#                                image
+# NAME <name>                  : Model name stored in the image (default: <id>)
+# PERSISTENT_VARS_CAP <n>      : Firmware persistent-vars capacity in int32_t entries
+#                                (default: what the model requires)
+# ALLOCATE_PACKED_OUTPUT       : Firmware owns the model's packed-output buffer
+# UUID_VID <vid>               : Vendor UUID of the signed image
+# UUID_CID <cid>               : Image class UUID of the signed image
+#
+function(model_ota_axon_model)
+  set(options ALLOCATE_PACKED_OUTPUT)
+  set(oneValueArgs TARGET HEADER PARTITION_NODELABEL VERSION NAME PERSISTENT_VARS_CAP
+                   UUID_VID UUID_CID)
+  cmake_parse_arguments(AM "${options}" "${oneValueArgs}" "" ${ARGN})
+
+  zephyr_check_no_arguments(model_ota_axon_model ${AM_UNPARSED_ARGUMENTS})
+  zephyr_check_arguments_required_all(model_ota_axon_model AM
+                                      TARGET HEADER PARTITION_NODELABEL VERSION)
+
+  if(NOT CONFIG_BOOTLOADER_MCUBOOT)
+    message(FATAL_ERROR "model_ota_axon_model(${AM_TARGET}): requires CONFIG_BOOTLOADER_MCUBOOT")
+  endif()
+  if(NOT EXISTS ${AM_HEADER})
+    message(FATAL_ERROR "model_ota_axon_model(${AM_TARGET}): HEADER not found: ${AM_HEADER}")
+  endif()
+  if(NOT DEFINED AM_NAME)
+    set(AM_NAME ${AM_TARGET})
+  endif()
+
+  model_ota_pack_version(${AM_VERSION} version_u32)
+
+  get_filename_component(header_name ${AM_HEADER} NAME)
+  set(work_dir ${CMAKE_BINARY_DIR}/model_ota/${AM_TARGET})
+  file(MAKE_DIRECTORY ${work_dir})
+
+  set(inspect_args)
+  if(AM_PERSISTENT_VARS_CAP)
+    list(APPEND inspect_args PERSISTENT_VARS_CAP ${AM_PERSISTENT_VARS_CAP})
+  endif()
+  if(AM_ALLOCATE_PACKED_OUTPUT)
+    list(APPEND inspect_args ALLOCATE_PACKED_OUTPUT)
+  endif()
+
+  model_ota_axon_add_probe(OUT_OBJ probe_obj WORK_DIR ${work_dir} HEADER ${AM_HEADER})
+  model_ota_axon_inspect(
+    TARGET ${AM_TARGET}
+    PROBE ${probe_obj}
+    HEADER_NAME ${header_name}
+    WORK_DIR ${work_dir}
+    ${inspect_args}
+  )
+
+  model_ota_add_slot_library(
+    TARGET ${AM_TARGET}
+    SOURCE ${MODEL_OTA_AXON_SLOT_SRC}
+    PARTITION_NODELABEL ${AM_PARTITION_NODELABEL}
+    INCLUDES ${work_dir}
+    DEPENDS model_ota_axon_metadata_${AM_TARGET}
+  )
+  model_ota_axon_add_app_stub(TARGET ${AM_TARGET} WORK_DIR ${work_dir})
+  model_ota_context_add_slot(
+    TARGET ${AM_TARGET}
+    FLAVOR direct_axon
+    PARTITION_NODELABEL ${AM_PARTITION_NODELABEL}
+    WORK_DIR ${work_dir}
+    MODEL_METADATA ${${AM_TARGET}_AXON_MODEL_METADATA}
+  )
+
+  zephyr_include_directories(${work_dir}/include)
+  add_dependencies(zephyr_generated_headers model_ota_axon_metadata_${AM_TARGET})
+
+  model_ota_axon_add_image_header(
+    TARGET ${AM_TARGET}
+    WORK_DIR ${work_dir}
+    HEADER ${AM_HEADER}
+    PARTITION_NODELABEL ${AM_PARTITION_NODELABEL}
+    VERSION ${version_u32}
+    NAME ${AM_NAME}
+  )
+  model_ota_add_image(
+    TARGET ${AM_TARGET}
+    OBJ_LIB model_ota_axon_image_header_${AM_TARGET}
+    PARTITION_NODELABEL ${AM_PARTITION_NODELABEL}
+    WORK_DIR ${work_dir}
+    LINK_SCRIPTS ${MODEL_OTA_AXON_BINDINGS_LD}
+    DEPENDS model_ota_axon_bindings
+  )
+  set(sign_args)
+  if(AM_UUID_VID)
+    list(APPEND sign_args UUID_VID ${AM_UUID_VID})
+  endif()
+  if(AM_UUID_CID)
+    list(APPEND sign_args UUID_CID ${AM_UUID_CID})
+  endif()
+  model_ota_sign_image(
+    TARGET ${AM_TARGET}
+    PARTITION_NODELABEL ${AM_PARTITION_NODELABEL}
+    WORK_DIR ${work_dir}
+    VERSION ${AM_VERSION}
+    ${sign_args}
+  )
+  get_property(slots GLOBAL PROPERTY model_ota_axon_model_slots)
+  if(NOT slots)
+    cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL model_ota_axon_finalize)
+  endif()
+  set_property(GLOBAL APPEND PROPERTY model_ota_axon_model_slots ${AM_TARGET})
+endfunction()
+
+# Add the steps shared by all model_ota_axon_model() slots, after the last one: the binding table,
+# model_ota_context.json and, from it, the firmware bindings every model image links against.
+function(model_ota_axon_finalize)
+  zephyr_check_no_arguments(model_ota_axon_finalize ${ARGN})
+
+  get_property(slots GLOBAL PROPERTY model_ota_axon_model_slots)
+
+  set(model_metadata)
+  set(metadata_targets)
+  foreach(slot ${slots})
+    list(APPEND model_metadata ${CMAKE_BINARY_DIR}/model_ota/${slot}/model_metadata.json)
+    list(APPEND metadata_targets model_ota_axon_metadata_${slot})
+  endforeach()
+
+  model_ota_axon_add_binding_table(
+    WORK_DIR ${CMAKE_BINARY_DIR}/model_ota
+    MODEL_METADATA ${model_metadata}
+    DEPENDS ${metadata_targets}
+  )
+  model_ota_export_context()
+
+  set(context ${CMAKE_BINARY_DIR}/model_ota/model_ota_context.json)
+  add_custom_command(
+    OUTPUT ${MODEL_OTA_AXON_BINDINGS_LD}
+    COMMAND ${PYTHON_EXECUTABLE} ${MODEL_OTA_AXON_ELF} provide
+            --context ${context}
+            --output ${MODEL_OTA_AXON_BINDINGS_LD}
+    DEPENDS ${context} ${MODEL_OTA_AXON_ELF}
+    COMMENT "Resolving Axon firmware bindings"
+    VERBATIM
+  )
+  add_custom_target(model_ota_axon_bindings DEPENDS ${MODEL_OTA_AXON_BINDINGS_LD})
+  add_dependencies(model_ota_axon_bindings model_ota_context)
+endfunction()
 
 #
 # Compile the ELF probe for a generated Axon model header, with the application's C flags.

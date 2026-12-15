@@ -25,3 +25,14 @@ function(model_ota_zephyr_c_compile_flags OUT_VAR)
   zephyr_get_compile_options_for_lang(C opt)
   set(${OUT_VAR} ${opt} ${inc} ${sys} ${def} PARENT_SCOPE)
 endfunction()
+
+# Check that VERSION is <major>.<minor>.<revision>, and set OUT_VAR to it in packed format.
+function(model_ota_pack_version version out_var)
+  if(NOT version MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$" OR
+     CMAKE_MATCH_1 GREATER 255 OR CMAKE_MATCH_2 GREATER 255 OR CMAKE_MATCH_3 GREATER 65535)
+    message(FATAL_ERROR "model_ota: version ${version} is not <major>.<minor>.<revision>")
+  endif()
+  math(EXPR packed "(${CMAKE_MATCH_1} << 24) | (${CMAKE_MATCH_2} << 16) | ${CMAKE_MATCH_3}"
+       OUTPUT_FORMAT HEXADECIMAL)
+  set(${out_var} ${packed} PARENT_SCOPE)
+endfunction()
