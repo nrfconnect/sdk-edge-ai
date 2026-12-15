@@ -40,6 +40,40 @@ config MODEL_OTA_GUARD_DRAIN_TIMEOUT_MS
 
 endif # MODEL_OTA_GUARD
 
+config MODEL_OTA_MCUMGR
+	bool "Coordinate model access with MCUmgr model uploads"
+	depends on MCUBOOT_BOOTUTIL_LIB
+	depends on MCUMGR_GRP_IMG
+	depends on MCUMGR_MGMT_NOTIFICATION_HOOKS
+	depends on MCUMGR_GRP_IMG_UPLOAD_CHECK_HOOK
+	depends on MCUMGR_GRP_IMG_STATUS_HOOKS
+	depends on MCUMGR_GRP_IMG_NRF
+	depends on MCUMGR_GRP_IMG_SAME_FLASH_AREA_SLOTS
+	depends on DT_HAS_NORDIC_MCUBOOT_ENABLED
+	# A matching image hash ends the upload with neither DFU_PENDING nor DFU_STOPPED.
+	depends on !IMG_ENABLE_IMAGE_CHECK
+	select MODEL_OTA_GUARD
+	help
+	  Register MCUmgr image management hooks that block model access while a model image
+	  is uploaded to a model partition. After the upload ends, model access stays blocked
+	  until the device resets and loads the new model.
+
+	  MCUmgr image management hooks registered before this library, at an earlier init
+	  level or priority, must not set abort_more, as this library would miss the events.
+
+config MODEL_OTA_MCUMGR_DRAIN_RETRY_WINDOW_MS
+	int "Window to keep model access blocked for an upload retry (ms)"
+	default 30000
+	range 1000 600000
+	depends on MODEL_OTA_MCUMGR
+	help
+	  When the first upload chunk is rejected because active model access did not finish
+	  within CONFIG_MODEL_OTA_GUARD_DRAIN_TIMEOUT_MS, model access stays blocked for this long,
+	  so that a repeated upload is accepted without waiting again. A retry that still finds
+	  active model access is rejected and restarts the window. If no retry arrives within the
+	  window, model access resumes on the unchanged model. Set it longer than the client
+	  retry delay after an MGMT_ERR_EBUSY response.
+
 module = MODEL_OTA
 module-str = Model OTA
 source "subsys/logging/Kconfig.template.log_config"
