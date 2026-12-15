@@ -6,6 +6,7 @@
 
 menuconfig MODEL_OTA
 	bool "Model OTA [EXPERIMENTAL]"
+	depends on !MCUBOOT_HARDWARE_DOWNGRADE_PREVENTION
 	select EXPERIMENTAL
 	help
 	  Load models from model images placed in a memory-mapped model partition, so a model can be
