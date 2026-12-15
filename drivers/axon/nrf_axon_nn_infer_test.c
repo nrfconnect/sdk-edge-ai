@@ -111,6 +111,8 @@ static void unpack_vector(void *unpacked, const void *packed,
 		unpack_vector32((int32_t *)unpacked, (int32_t *) packed,
 			packed_dimensions, unpacked_stride, batch_cnt);
 		break;
+	default:
+		return;
 	}
 }
 #define CEIL4(number) ((((number)+3)>>2)<<2)
@@ -152,6 +154,8 @@ static int test_compare_1_output(const nrf_axon_nn_model_layer_dimensions_s *pac
 					output_val = *(int32_t *)output;
 					expected_val = *(int32_t *)expected_output;
 					break;
+				default:
+					return 1;
 				}
 
 				int error = abs(output_val - expected_val);
