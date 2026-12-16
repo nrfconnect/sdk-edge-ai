@@ -10,10 +10,17 @@
 
 #include "common.h"
 
+#if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST) &&                                      \
+	(CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE ==                                     \
+	 NRF_EDGEAI_OBSV_ELCH_LEN_PROFILE_CUSTOM)
+BUILD_ASSERT(NRF_EDGEAI_OBSV_ELCH_LEN_BINS == 8, "test_elch_len_bounds holds 8 bounds");
+const uint32_t test_elch_len_bounds[NRF_EDGEAI_OBSV_ELCH_LEN_BINS] = {1, 2, 3, 5, 8, 12, 16, 64};
+#endif
+
 /* Copy @n_rows rows starting at row @row_off of @snap into @dst. */
 static void copy_rows(struct test_metric_capture *dst,
-		      const nrf_edgeai_obsv_metric_snapshot_t *snap,
-		      uint16_t row_off, uint16_t n_rows)
+		      const nrf_edgeai_obsv_metric_snapshot_t *snap, uint16_t row_off,
+		      uint16_t n_rows)
 {
 	dst->present = true;
 	dst->metric_id = snap->metric_id;
@@ -31,6 +38,10 @@ static void copy_rows(struct test_metric_capture *dst,
 	}
 
 	const size_t elems = (size_t)n_rows * snap->num_cols;
+
+	/* The captured metrics (cpd, tm) report uint32_t counters. */
+	zassert_equal(snap->counts_type, NRF_EDGEAI_OBSV_COUNTS_U32,
+		      "metric %u: unexpected counts_type %d", snap->metric_id, snap->counts_type);
 
 	/* ARRAY_SIZE(dst->counts) sized to fit the worst-case
 	 * (CONFIG_NRF_EDGEAI_OBSV_MAX_CLASSES * CONFIG_NRF_EDGEAI_OBSV_MAX_CLASSES) matrix.

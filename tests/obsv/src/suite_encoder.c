@@ -21,15 +21,24 @@
 /* Every list the encoder emits must fit the generated decoder. */
 #define FITS_DECODER(n) ((n) <= OBSV_CDDL_MAX_QTY)
 
-BUILD_ASSERT(FITS_DECODER(NRF_EDGEAI_OBSV_CPD_ROW_GROUPS * CONFIG_NRF_EDGEAI_OBSV_MAX_CLASSES),
+BUILD_ASSERT(FITS_DECODER((NRF_EDGEAI_OBSV_CPD_ROW_GROUPS * CONFIG_NRF_EDGEAI_OBSV_MAX_CLASSES)),
 	     "class predictions distribution rows exceed OBSV_CDDL_MAX_QTY");
 BUILD_ASSERT(FITS_DECODER(NRF_EDGEAI_OBSV_MSD_NUM_ROWS),
 	     "mel spectral descriptor rows exceed OBSV_CDDL_MAX_QTY");
+BUILD_ASSERT(FITS_DECODER(NRF_EDGEAI_OBSV_FRH_NUM_ROWS),
+	     "features range health rows exceed OBSV_CDDL_MAX_QTY");
 BUILD_ASSERT(FITS_DECODER(CONFIG_NRF_EDGEAI_OBSV_CLASS_PRED_DIST_BIN_NUM) &&
-	     FITS_DECODER(CONFIG_NRF_EDGEAI_OBSV_MODEL_CERTAINTY_DESC_BIN_NUM) &&
-	     FITS_DECODER(CONFIG_NRF_EDGEAI_OBSV_MEL_ENERGY_DESC_BIN_NUM) &&
-	     FITS_DECODER(CONFIG_NRF_EDGEAI_OBSV_MEL_SPECTRAL_DESC_BIN_NUM),
+		     FITS_DECODER(CONFIG_NRF_EDGEAI_OBSV_MODEL_CERTAINTY_DESC_BIN_NUM) &&
+		     FITS_DECODER(CONFIG_NRF_EDGEAI_OBSV_MEL_ENERGY_DESC_BIN_NUM) &&
+		     FITS_DECODER(CONFIG_NRF_EDGEAI_OBSV_MEL_SPECTRAL_DESC_BIN_NUM) &&
+		     FITS_DECODER(CONFIG_NRF_EDGEAI_OBSV_FEATURES_RANGE_HEALTH_BIN_NUM),
 	     "a metric bin count exceeds OBSV_CDDL_MAX_QTY");
+
+/* Feature scales for the features range health metric in the all-metrics test. */
+static const float test_frh_min[TEST_NUM_FEATURES] = {0.0f, 0.0f, 0.0f, 0.0f,
+						      0.0f, 0.0f, 0.0f, 0.0f};
+static const float test_frh_max[TEST_NUM_FEATURES] = {1.0f, 1.0f, 1.0f, 1.0f,
+						      1.0f, 1.0f, 1.0f, 1.0f};
 
 /* Negative lower scaling bound, carried in "c" as a CBOR negative int. */
 #define TEST_MED_P01_MILLI (-1500)
@@ -53,10 +62,10 @@ ZTEST(obsv_encoder, test_multi_encoder_conforms_to_cddl_schema)
 {
 	static nrf_edgeai_obsv_ctx_t ctx;
 
-	static uint32_t pd_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(TEST_NUM_CLASSES) /
-				sizeof(uint32_t)];
-	static uint32_t tm_buf[NRF_EDGEAI_OBSV_TM_STORAGE_BYTES(TEST_NUM_CLASSES) /
-				sizeof(uint32_t)];
+	static uint32_t
+		pd_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(TEST_NUM_CLASSES) / sizeof(uint32_t)];
+	static uint32_t
+		tm_buf[NRF_EDGEAI_OBSV_TM_STORAGE_BYTES(TEST_NUM_CLASSES) / sizeof(uint32_t)];
 	nrf_edgeai_obsv_metric_t pd;
 	nrf_edgeai_obsv_metric_t tm;
 
@@ -145,15 +154,14 @@ ZTEST(obsv_encoder, test_encode_list_and_reset)
 	size_t a_only_len = nrf_edgeai_obsv_encode_list(ctxs, 1U, ref, sizeof(ref));
 
 	zassert_true(a_only_len > 0U);
-	zassert_equal(nrf_edgeai_obsv_encode_list_and_reset(ctxs, ARRAY_SIZE(ctxs), buf,
-							    a_only_len),
-		      0U);
+	zassert_equal(
+		nrf_edgeai_obsv_encode_list_and_reset(ctxs, ARRAY_SIZE(ctxs), buf, a_only_len), 0U);
 	zassert_equal(ctx_a.state.num_inferences, 1U, "failed encode reset ctx A");
 	zassert_equal(ctx_b.state.num_inferences, 2U, "failed encode reset ctx B");
 
 	size_t ref_len = nrf_edgeai_obsv_encode_list(ctxs, ARRAY_SIZE(ctxs), ref, sizeof(ref));
-	size_t len = nrf_edgeai_obsv_encode_list_and_reset(ctxs, ARRAY_SIZE(ctxs), buf,
-							   sizeof(buf));
+	size_t len =
+		nrf_edgeai_obsv_encode_list_and_reset(ctxs, ARRAY_SIZE(ctxs), buf, sizeof(buf));
 
 	zassert_true(len > 0U);
 	zassert_equal(len, ref_len);
@@ -174,13 +182,6 @@ static void neg_cfg_noop(const void *cfg, void *priv)
 	ARG_UNUSED(priv);
 }
 
-static void neg_cfg_update(const float *p_probs, uint16_t n, void *priv)
-{
-	ARG_UNUSED(p_probs);
-	ARG_UNUSED(n);
-	ARG_UNUSED(priv);
-}
-
 static void neg_cfg_clear(void *priv)
 {
 	ARG_UNUSED(priv);
@@ -194,6 +195,7 @@ static void neg_cfg_snapshot(nrf_edgeai_obsv_metric_snapshot_t *out, void *priv)
 	out->version = 1U;
 	out->num_rows = 1U;
 	out->num_cols = 1U;
+	out->counts_type = NRF_EDGEAI_OBSV_COUNTS_U32;
 	out->counts = neg_cfg_counts;
 	out->config_rows = 1U;
 	out->config_cols = 2U;
@@ -205,7 +207,6 @@ ZTEST(obsv_encoder, test_negative_config_roundtrips_as_signed)
 	static nrf_edgeai_obsv_ctx_t ctx;
 	nrf_edgeai_obsv_metric_t m = {
 		.init = neg_cfg_noop,
-		.update = neg_cfg_update,
 		.clear = neg_cfg_clear,
 		.snapshot = neg_cfg_snapshot,
 	};
@@ -240,26 +241,84 @@ ZTEST(obsv_encoder, test_negative_config_roundtrips_as_signed)
 	zassert_equal(mm->obsv_metric_c.c_int_l[0].c_int_l_int[1], INT32_MAX);
 }
 
+/* uint16_t counters of a custom metric reach the wire unchanged, the largest included. */
+#define U16_METRIC_ID 101U
+
+static const uint16_t u16_counts[1][3] = {{0U, 300U, UINT16_MAX}};
+
+static void u16_snapshot(nrf_edgeai_obsv_metric_snapshot_t *out, void *priv)
+{
+	ARG_UNUSED(priv);
+
+	out->metric_id = U16_METRIC_ID;
+	out->version = 1U;
+	out->num_rows = 1U;
+	out->num_cols = 3U;
+	out->counts_type = NRF_EDGEAI_OBSV_COUNTS_U16;
+	out->counts16 = &u16_counts[0][0];
+}
+
+ZTEST(obsv_encoder, test_u16_counts_roundtrip)
+{
+	static nrf_edgeai_obsv_ctx_t ctx;
+	nrf_edgeai_obsv_metric_t m = {
+		.init = neg_cfg_noop,
+		.clear = neg_cfg_clear,
+		.snapshot = u16_snapshot,
+	};
+
+	zassert_equal(nrf_edgeai_obsv_init(&ctx, &test_model), 0);
+	zassert_equal(nrf_edgeai_obsv_register(&ctx, &m, NULL), 0);
+
+	nrf_edgeai_obsv_ctx_t *ctxs[] = {&ctx};
+	uint8_t buf[256];
+	size_t len = nrf_edgeai_obsv_encode_list(ctxs, ARRAY_SIZE(ctxs), buf, sizeof(buf));
+
+	zassert_true(len > 0, "encoder returned 0");
+
+	static struct obsv_list decoded;
+	size_t consumed = 0;
+
+	zassert_equal(cbor_decode_obsv_list(buf, len, &decoded, &consumed), 0,
+		      "output does not conform to obsv-list schema");
+
+	const struct obsv_metric *mm =
+		&decoded.obsv_list_obsv_payload_m[0].obsv_payload_metrics_obsv_metric_m[0];
+
+	zassert_equal(mm->d_uint_l_count, 1U);
+	zassert_equal(mm->d_uint_l[0].d_uint_l_uint_count, 3U);
+	for (size_t c = 0; c < 3U; c++) {
+		zassert_equal(mm->d_uint_l[0].d_uint_l_uint[c], u16_counts[0][c], "column %zu", c);
+	}
+}
+
 /* Encode every built-in metric and verify its wire identity and matrix shape. */
 ZTEST(obsv_encoder, test_all_metrics_conform_to_cddl_schema)
 {
 	static nrf_edgeai_obsv_ctx_t ctx;
 
-	static uint32_t cpd_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(TEST_NUM_CLASSES) /
-				 sizeof(uint32_t)];
-	static uint32_t tm_buf[NRF_EDGEAI_OBSV_TM_STORAGE_BYTES(TEST_NUM_CLASSES) /
-				sizeof(uint32_t)];
-	static uint32_t mcd_buf[NRF_EDGEAI_OBSV_MCD_STORAGE_BYTES(TEST_NUM_CLASSES) /
-				 sizeof(uint32_t)];
-	static uint32_t med_buf[NRF_EDGEAI_OBSV_MED_STORAGE_BYTES(TEST_NUM_FEATURES) /
-				 sizeof(uint32_t)];
-	static uint32_t msd_buf[NRF_EDGEAI_OBSV_MSD_STORAGE_BYTES(TEST_NUM_FEATURES) /
-				 sizeof(uint32_t)];
+	static uint32_t
+		cpd_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(TEST_NUM_CLASSES) / sizeof(uint32_t)];
+	static uint32_t
+		tm_buf[NRF_EDGEAI_OBSV_TM_STORAGE_BYTES(TEST_NUM_CLASSES) / sizeof(uint32_t)];
+	static uint32_t
+		mcd_buf[NRF_EDGEAI_OBSV_MCD_STORAGE_BYTES(TEST_NUM_CLASSES) / sizeof(uint32_t)];
+	static uint32_t
+		med_buf[NRF_EDGEAI_OBSV_MED_STORAGE_BYTES(TEST_NUM_FEATURES) / sizeof(uint32_t)];
+	static uint32_t
+		msd_buf[NRF_EDGEAI_OBSV_MSD_STORAGE_BYTES(TEST_NUM_FEATURES) / sizeof(uint32_t)];
+	/* The features range health header holds a pointer: align the buffer for it. */
+	static uint32_t frh_buf[NRF_EDGEAI_OBSV_FRH_STORAGE_BYTES(TEST_NUM_FEATURES) /
+				sizeof(uint32_t)] __aligned(sizeof(void *));
+	static uint32_t
+		elch_buf[NRF_EDGEAI_OBSV_ELCH_STORAGE_BYTES(TEST_NUM_CLASSES) / sizeof(uint32_t)];
 	nrf_edgeai_obsv_metric_t cpd;
 	nrf_edgeai_obsv_metric_t tm;
 	nrf_edgeai_obsv_metric_t mcd;
 	nrf_edgeai_obsv_metric_t med;
 	nrf_edgeai_obsv_metric_t msd;
+	nrf_edgeai_obsv_metric_t frh;
+	nrf_edgeai_obsv_metric_t elch;
 
 	const nrf_edgeai_obsv_model_info_t model = {
 		.model_id = UINT32_MAX,
@@ -273,6 +332,9 @@ ZTEST(obsv_encoder, test_all_metrics_conform_to_cddl_schema)
 	nrf_edgeai_obsv_metric_mcd_create(&mcd, mcd_buf, TEST_NUM_CLASSES);
 	nrf_edgeai_obsv_metric_med_create(&med, med_buf, TEST_NUM_FEATURES);
 	nrf_edgeai_obsv_metric_msd_create(&msd, msd_buf, TEST_NUM_FEATURES);
+	nrf_edgeai_obsv_metric_frh_create(&frh, frh_buf, TEST_NUM_FEATURES, test_frh_min,
+					  test_frh_max);
+	nrf_edgeai_obsv_metric_elch_create(&elch, elch_buf, TEST_NUM_CLASSES, TEST_ELCH_LEN_BOUNDS);
 
 	((_nrf_obsv_med_hdr_t *)med_buf)->cfg[NRF_EDGEAI_OBSV_MED_CFG_SCALE_P01_MILLI] =
 		TEST_MED_P01_MILLI;
@@ -283,10 +345,11 @@ ZTEST(obsv_encoder, test_all_metrics_conform_to_cddl_schema)
 	zassert_equal(nrf_edgeai_obsv_register(&ctx, &mcd, NULL), 0);
 	zassert_equal(nrf_edgeai_obsv_register(&ctx, &med, NULL), 0);
 	zassert_equal(nrf_edgeai_obsv_register(&ctx, &msd, NULL), 0);
+	zassert_equal(nrf_edgeai_obsv_register(&ctx, &frh, NULL), 0);
+	zassert_equal(nrf_edgeai_obsv_register(&ctx, &elch, NULL), 0);
 
 	const float probs[TEST_NUM_CLASSES] = {0.7f, 0.1f, 0.1f, 0.1f};
-	const float feats[TEST_NUM_FEATURES] = {0.1f, 0.2f, 0.3f, 0.4f,
-						0.5f, 0.6f, 0.7f, 0.8f};
+	const float feats[TEST_NUM_FEATURES] = {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f};
 
 	zassert_equal(nrf_edgeai_obsv_update_probs(&ctx, probs), 0);
 	zassert_equal(nrf_edgeai_obsv_update_features(&ctx, feats, TEST_NUM_FEATURES), 0);
@@ -312,10 +375,11 @@ ZTEST(obsv_encoder, test_all_metrics_conform_to_cddl_schema)
 
 	zassert_equal(p->obsv_payload_num_inferences, 1U);
 	zassert_equal(p->obsv_payload_num_features, 1U);
-	zassert_equal(p->obsv_payload_metrics_obsv_metric_m_count, 5);
+	zassert_equal(p->obsv_payload_metrics_obsv_metric_m_count, 7);
 
-	/* Registration order; only the class predictions distribution and the mel
-	 * energy descriptor report config ("c").
+	/* Registration order; the class predictions distribution, the mel energy
+	 * descriptor and the episode length-confidence histogram report config ("c");
+	 * features range health has none.
 	 */
 	static const struct {
 		uint32_t id;
@@ -335,6 +399,11 @@ ZTEST(obsv_encoder, test_all_metrics_conform_to_cddl_schema)
 		 CONFIG_NRF_EDGEAI_OBSV_MEL_ENERGY_DESC_BIN_NUM, true},
 		{NRF_EDGEAI_OBSV_METRIC_ID_MEL_SPECTRAL_DESC, 1, NRF_EDGEAI_OBSV_MSD_NUM_ROWS,
 		 CONFIG_NRF_EDGEAI_OBSV_MEL_SPECTRAL_DESC_BIN_NUM, false},
+		{NRF_EDGEAI_OBSV_METRIC_ID_FEATURES_RANGE_HEALTH, 1, NRF_EDGEAI_OBSV_FRH_NUM_ROWS,
+		 CONFIG_NRF_EDGEAI_OBSV_FEATURES_RANGE_HEALTH_BIN_NUM, false},
+		{NRF_EDGEAI_OBSV_METRIC_ID_EPISODE_LC_HIST, 1,
+		 TEST_NUM_CLASSES * NRF_EDGEAI_OBSV_ELCH_CONF_BINS, NRF_EDGEAI_OBSV_ELCH_LEN_BINS,
+		 true},
 	};
 
 	for (size_t i = 0; i < ARRAY_SIZE(expected); i++) {
@@ -360,4 +429,13 @@ ZTEST(obsv_encoder, test_all_metrics_conform_to_cddl_schema)
 		      TEST_MED_P01_MILLI, "negative p01 must round-trip as a signed int");
 	zassert_equal(med_cfg->c_int_l_int[NRF_EDGEAI_OBSV_MED_CFG_SCALE_P99_MILLI],
 		      CONFIG_NRF_EDGEAI_OBSV_MEL_ENERGY_DESC_SCALE_P99_MILLI);
+
+	/* The length profile, then one lower bound per length bin, the first 1. */
+	const struct c_int_l *elch_cfg =
+		&p->obsv_payload_metrics_obsv_metric_m[6].obsv_metric_c.c_int_l[0];
+
+	zassert_equal(elch_cfg->c_int_l_int_count, NRF_EDGEAI_OBSV_ELCH_CFG_COUNT);
+	zassert_equal(elch_cfg->c_int_l_int[NRF_EDGEAI_OBSV_ELCH_CFG_LEN_PROFILE],
+		      CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE);
+	zassert_equal(elch_cfg->c_int_l_int[NRF_EDGEAI_OBSV_ELCH_CFG_LEN_BOUNDS], 1);
 }

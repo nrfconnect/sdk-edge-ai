@@ -140,8 +140,8 @@ int nrf_edgeai_obsv_core_update_probs(nrf_edgeai_obsv_core_t *p_ctx, const float
 /**
  * @brief Feed one extracted-feature vector to all FEATURES-source metrics.
  *
- * Routes @p p_feats only to metrics registered with
- * @c NRF_EDGEAI_OBSV_SOURCE_FEATURES, and advances the feature counter
+ * Routes @p p_feats only to metrics that set
+ * @ref nrf_edgeai_obsv_metric_s::update_features, and advances the feature counter
  * (@ref nrf_edgeai_obsv_core_t.num_features). It does NOT advance the inference
  * counter (@ref nrf_edgeai_obsv_core_t.num_inferences): the two streams are
  * counted independently — an inference is counted only when its output is fed

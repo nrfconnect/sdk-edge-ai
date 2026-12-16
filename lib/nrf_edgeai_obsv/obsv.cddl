@@ -74,3 +74,23 @@ obsv-metric = {
 ;       stats over input mel features, rows: 0 low ratio, 1 mid ratio, 2 high
 ;       ratio, 3 centroid, 4 spread, 5 entropy, 6 flatness, 7 contrast; all
 ;       normalized to [0, 1])
+;   6 = episode length-confidence histogram ((num_classes * conf_bins) x len_bins;
+;       an episode is a run of inferences with the same dominant class, bridging
+;       up to a configured number of mismatching frames (default 0: any change
+;       ends it); every completed episode adds one count at row
+;       class * conf_bins + conf_bin, where conf_bin bins its mean top-1
+;       probability uniformly over [0, 1] (1 in the last bin), and at the column
+;       of its length bin; the episode still running at snapshot time is not
+;       counted, so the matrix totals at most num_inferences)
+;       "c" = [[len_profile, episode_tol, b_0, ..., b_{len_bins-1}]]
+;       (1 x (2 + len_bins)): the length profile (0 linear, 1 universal,
+;       2 octave, 3 custom), the flicker tolerance in bridged frames, and the
+;       lower bound, in inferences, of each length bin (b_0 = 1, strictly
+;       increasing, the last bin open-ended))
+;   9 = features range health (2 x num_bins; every input-feature value against the
+;       range the model was trained on, pos = (f - min) / (max - min), 0 = min,
+;       1 = max; rows: 0 position of each monitored feature value, pos clipped to
+;       [0, 1] and binned uniformly (below the range in bin 0, above it in the top
+;       bin, NaN not counted); 1 number of features outside [0, 1] per frame (NaN
+;       included, the top bin taking that many or more). Row 1 sums to the number
+;       of frames. No "c")

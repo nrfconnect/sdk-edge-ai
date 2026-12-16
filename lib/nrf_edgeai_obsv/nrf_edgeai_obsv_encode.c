@@ -19,9 +19,9 @@
 /* CBOR major type 4 (array), bits [7:5] = 0b100. */
 #define CBOR_MAJOR_TYPE_ARRAY 0x80U
 
-#define OBSV_FORMAT_VERSION	 3
-#define OBSV_TOP_MAP_ELEMENTS	 5
-#define OBSV_MODEL_MAP_ELEMENTS	 4
+#define OBSV_FORMAT_VERSION      3
+#define OBSV_TOP_MAP_ELEMENTS    5
+#define OBSV_MODEL_MAP_ELEMENTS  4
 #define OBSV_METRIC_MAP_ELEMENTS 3 /* id, v, d; "c" adds one when the metric has config */
 
 /* Five nesting levels: top map → metrics list → metric map → data list → row list. */
@@ -32,15 +32,35 @@ struct encode_ctx {
 	bool ok;
 };
 
-/* Encode a row-major unsigned matrix as a CBOR list of row lists */
-static bool encode_matrix_uint(zcbor_state_t *zs, const uint32_t *p, uint16_t rows, uint16_t cols)
+static bool encode_counts(zcbor_state_t *zs, const nrf_edgeai_obsv_metric_snapshot_t *snap)
 {
-	bool ok = zcbor_list_start_encode(zs, rows);
+	const uint16_t rows = snap->num_rows;
+	const uint16_t cols = snap->num_cols;
+	bool ok;
+
+	switch (snap->counts_type) {
+	case NRF_EDGEAI_OBSV_COUNTS_U32:
+		ok = (snap->counts != NULL);
+		break;
+	case NRF_EDGEAI_OBSV_COUNTS_U16:
+		ok = (snap->counts16 != NULL);
+		break;
+	default:
+		ok = false;
+		break;
+	}
+
+	bool is_counts16 = (snap->counts_type == NRF_EDGEAI_OBSV_COUNTS_U16);
+
+	ok = ok && zcbor_list_start_encode(zs, rows);
 
 	for (uint16_t r = 0; ok && r < rows; r++) {
 		ok = zcbor_list_start_encode(zs, cols);
 		for (uint16_t c = 0; ok && c < cols; c++) {
-			ok = zcbor_uint32_put(zs, p[(size_t)r * cols + c]);
+			const size_t i = (size_t)r * cols + c;
+			const uint32_t v = is_counts16 ? snap->counts16[i] : snap->counts[i];
+
+			ok = zcbor_uint32_put(zs, v);
 		}
 		ok = ok && zcbor_list_end_encode(zs, cols);
 	}
@@ -81,7 +101,7 @@ static bool encode_metric(const nrf_edgeai_obsv_metric_snapshot_t *snap, void *u
 	ok = ok && zcbor_uint32_put(zs, snap->version);
 	ok = ok && zcbor_tstr_put_lit(zs, "d");
 
-	ok = ok && encode_matrix_uint(zs, snap->counts, snap->num_rows, snap->num_cols);
+	ok = ok && encode_counts(zs, snap);
 
 	if (has_cfg) {
 		ok = ok && zcbor_tstr_put_lit(zs, "c");

@@ -60,6 +60,9 @@
 /** One unsigned 32-bit integer in the stream: 1 CBOR type byte + 4 value bytes. */
 #define _NRF_EDGEAI_OBSV_ENCODE_UINT32_WORST (1U + sizeof(uint32_t))
 
+/** One unsigned 16-bit counter in the stream: 1 CBOR type byte + 2 value bytes. */
+#define _NRF_EDGEAI_OBSV_ENCODE_UINT16_WORST (1U + sizeof(uint16_t))
+
 /**
  * Fixed outer document overhead, traced from nrf_edgeai_obsv_encode_cbor():
  *
@@ -119,11 +122,11 @@
  * @param n_rows Rows of the config matrix the metric reports (@c config_rows).
  * @param n_cols Columns of the config matrix (@c config_cols).
  */
-#define NRF_EDGEAI_OBSV_ENCODE_METRIC_CONFIG_SIZE(n_rows, n_cols)               \
-	((((n_rows) == 0U) || ((n_cols) == 0U))                                 \
-		 ? 0U                                                           \
-		 : (_CBOR_TSTR("c") + _CBOR_LARGE_HDR +                         \
-		    (n_rows) * (_NRF_EDGEAI_OBSV_ENCODE_TABLE_ROW_FIXED +       \
+#define NRF_EDGEAI_OBSV_ENCODE_METRIC_CONFIG_SIZE(n_rows, n_cols)                                  \
+	((((n_rows) == 0U) || ((n_cols) == 0U))                                                    \
+		 ? 0U                                                                              \
+		 : (_CBOR_TSTR("c") + _CBOR_LARGE_HDR +                                            \
+		    (n_rows) * (_NRF_EDGEAI_OBSV_ENCODE_TABLE_ROW_FIXED +                          \
 				(n_cols) * _NRF_EDGEAI_OBSV_ENCODE_UINT32_WORST)))
 
 /**
@@ -139,17 +142,16 @@
 /* Class predictions distribution emits 2*num_classes rows (probability
  * distribution then streak distribution) x bin_num.
  */
-#define _NRF_EDGEAI_OBSV_ENCODE_CPD_PER_ROW                                          \
-	(_NRF_EDGEAI_OBSV_ENCODE_TABLE_ROW_FIXED +                                   \
-	 (CONFIG_NRF_EDGEAI_OBSV_CLASS_PRED_DIST_BIN_NUM *                           \
-	  _NRF_EDGEAI_OBSV_ENCODE_UINT32_WORST))
+#define _NRF_EDGEAI_OBSV_ENCODE_CPD_PER_ROW                                                        \
+	(_NRF_EDGEAI_OBSV_ENCODE_TABLE_ROW_FIXED +                                                 \
+	 (CONFIG_NRF_EDGEAI_OBSV_CLASS_PRED_DIST_BIN_NUM * _NRF_EDGEAI_OBSV_ENCODE_UINT32_WORST))
 
 /* Config reported by the metric: one row of streak top and tolerance
  * (NRF_EDGEAI_OBSV_CPD_CFG_COUNT columns in nrf_edgeai_obsv_metrics.h).
  */
-#define _NRF_EDGEAI_OBSV_ENCODE_CPD                                                   \
-	(_NRF_EDGEAI_OBSV_ENCODE_METRIC_BLOCK_FIXED +                                 \
-	 NRF_EDGEAI_OBSV_ENCODE_METRIC_CONFIG_SIZE(1U, 2U) +                              \
+#define _NRF_EDGEAI_OBSV_ENCODE_CPD                                                                \
+	(_NRF_EDGEAI_OBSV_ENCODE_METRIC_BLOCK_FIXED +                                              \
+	 NRF_EDGEAI_OBSV_ENCODE_METRIC_CONFIG_SIZE(1U, 2U) +                                       \
 	 (2U * CONFIG_NRF_EDGEAI_OBSV_MAX_CLASSES * _NRF_EDGEAI_OBSV_ENCODE_CPD_PER_ROW))
 
 #else
@@ -175,10 +177,10 @@
 /* Model certainty descriptor emits 3 rows (entropy hist, top-2 margin hist,
  * stability counters) x bin_num.
  */
-#define _NRF_EDGEAI_OBSV_ENCODE_MCD                                            \
-	(_NRF_EDGEAI_OBSV_ENCODE_METRIC_BLOCK_FIXED +                          \
-	 (3U * (_NRF_EDGEAI_OBSV_ENCODE_TABLE_ROW_FIXED +                      \
-		(CONFIG_NRF_EDGEAI_OBSV_MODEL_CERTAINTY_DESC_BIN_NUM *         \
+#define _NRF_EDGEAI_OBSV_ENCODE_MCD                                                                \
+	(_NRF_EDGEAI_OBSV_ENCODE_METRIC_BLOCK_FIXED +                                              \
+	 (3U * (_NRF_EDGEAI_OBSV_ENCODE_TABLE_ROW_FIXED +                                          \
+		(CONFIG_NRF_EDGEAI_OBSV_MODEL_CERTAINTY_DESC_BIN_NUM *                             \
 		 _NRF_EDGEAI_OBSV_ENCODE_UINT32_WORST))))
 
 #else
@@ -190,11 +192,11 @@
 /* Mel energy descriptor emits 4 rows (mean, max, dynamic range, floor) x bin_num,
  * plus a 1 x 2 config row (p01, p99; NRF_EDGEAI_OBSV_MED_CFG_COUNT columns).
  */
-#define _NRF_EDGEAI_OBSV_ENCODE_MED                                            \
-	(_NRF_EDGEAI_OBSV_ENCODE_METRIC_BLOCK_FIXED +                          \
-	 NRF_EDGEAI_OBSV_ENCODE_METRIC_CONFIG_SIZE(1U, 2U) +                   \
-	 (4U * (_NRF_EDGEAI_OBSV_ENCODE_TABLE_ROW_FIXED +                      \
-		(CONFIG_NRF_EDGEAI_OBSV_MEL_ENERGY_DESC_BIN_NUM *              \
+#define _NRF_EDGEAI_OBSV_ENCODE_MED                                                                \
+	(_NRF_EDGEAI_OBSV_ENCODE_METRIC_BLOCK_FIXED +                                              \
+	 NRF_EDGEAI_OBSV_ENCODE_METRIC_CONFIG_SIZE(1U, 2U) +                                       \
+	 (4U * (_NRF_EDGEAI_OBSV_ENCODE_TABLE_ROW_FIXED +                                          \
+		(CONFIG_NRF_EDGEAI_OBSV_MEL_ENERGY_DESC_BIN_NUM *                                  \
 		 _NRF_EDGEAI_OBSV_ENCODE_UINT32_WORST))))
 
 #else
@@ -212,6 +214,41 @@
 
 #else
 #define _NRF_EDGEAI_OBSV_ENCODE_MSD 0
+#endif
+
+#if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_FEATURES_RANGE_HEALTH)
+
+/* Features range health emits 2 rows (position, out-of-range count) x bin_num and
+ * no config row.
+ */
+#define _NRF_EDGEAI_OBSV_ENCODE_FRH                                                                \
+	(_NRF_EDGEAI_OBSV_ENCODE_METRIC_BLOCK_FIXED +                                              \
+	 (2U * (_NRF_EDGEAI_OBSV_ENCODE_TABLE_ROW_FIXED +                                          \
+		(CONFIG_NRF_EDGEAI_OBSV_FEATURES_RANGE_HEALTH_BIN_NUM *                            \
+		 _NRF_EDGEAI_OBSV_ENCODE_UINT32_WORST))))
+
+#else
+#define _NRF_EDGEAI_OBSV_ENCODE_FRH 0
+#endif
+
+#if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST)
+
+/* Episode length-confidence histogram emits (num_classes * CONF_BINS) rows x LEN_BINS
+ * of uint16_t counters and one config row of the length profile, the flicker tolerance
+ * and the LEN_BINS lower bounds (NRF_EDGEAI_OBSV_ELCH_CFG_COUNT columns in
+ * nrf_edgeai_obsv_metrics.h).
+ */
+#define _NRF_EDGEAI_OBSV_ENCODE_ELCH                                                               \
+	(_NRF_EDGEAI_OBSV_ENCODE_METRIC_BLOCK_FIXED +                                              \
+	 NRF_EDGEAI_OBSV_ENCODE_METRIC_CONFIG_SIZE(                                                \
+		 1U, 2U + CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_BINS) +                       \
+	 (CONFIG_NRF_EDGEAI_OBSV_MAX_CLASSES * CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_CONF_BINS *  \
+	  (_NRF_EDGEAI_OBSV_ENCODE_TABLE_ROW_FIXED +                                               \
+	   (CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_BINS *                                      \
+	    _NRF_EDGEAI_OBSV_ENCODE_UINT16_WORST))))
+
+#else
+#define _NRF_EDGEAI_OBSV_ENCODE_ELCH 0
 #endif
 
 /**
@@ -246,11 +283,11 @@
  * to the sum of @ref NRF_EDGEAI_OBSV_ENCODE_METRIC_SIZE values for all custom
  * metrics. @ref nrf_edgeai_obsv_encode returns 0 when the buffer is too small.
  */
-#define NRF_EDGEAI_OBSV_ENCODE_MAX_SIZE                                          \
-	(_NRF_EDGEAI_OBSV_ENCODE_OUTER_FIXED + _NRF_EDGEAI_OBSV_ENCODE_CPD +     \
-	 _NRF_EDGEAI_OBSV_ENCODE_TM + _NRF_EDGEAI_OBSV_ENCODE_MCD +              \
-	 _NRF_EDGEAI_OBSV_ENCODE_MED + _NRF_EDGEAI_OBSV_ENCODE_MSD +             \
-	 CONFIG_NRF_EDGEAI_OBSV_EXTRA_ENCODE_BYTES)
+#define NRF_EDGEAI_OBSV_ENCODE_MAX_SIZE                                                            \
+	(_NRF_EDGEAI_OBSV_ENCODE_OUTER_FIXED + _NRF_EDGEAI_OBSV_ENCODE_CPD +                       \
+	 _NRF_EDGEAI_OBSV_ENCODE_TM + _NRF_EDGEAI_OBSV_ENCODE_MCD + _NRF_EDGEAI_OBSV_ENCODE_MED +  \
+	 _NRF_EDGEAI_OBSV_ENCODE_MSD + _NRF_EDGEAI_OBSV_ENCODE_FRH +                               \
+	 _NRF_EDGEAI_OBSV_ENCODE_ELCH + CONFIG_NRF_EDGEAI_OBSV_EXTRA_ENCODE_BYTES)
 
 /**
  * @brief CBOR overhead for the outer array header in an obsv-list.

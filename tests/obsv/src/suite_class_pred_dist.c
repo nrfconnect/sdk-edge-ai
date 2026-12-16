@@ -9,8 +9,8 @@
 #include <nrf_edgeai_obsv/nrf_edgeai_obsv_metrics.h>
 
 #define CPD_BINS CONFIG_NRF_EDGEAI_OBSV_CLASS_PRED_DIST_BIN_NUM
-#define CPD_TOP	 CONFIG_NRF_EDGEAI_OBSV_CLASS_PRED_DIST_STREAK_TOP_BIN
-#define CPD_TOL	 CONFIG_NRF_EDGEAI_OBSV_CLASS_PRED_DIST_STREAK_TOL
+#define CPD_TOP  CONFIG_NRF_EDGEAI_OBSV_CLASS_PRED_DIST_STREAK_TOP_BIN
+#define CPD_TOL  CONFIG_NRF_EDGEAI_OBSV_CLASS_PRED_DIST_STREAK_TOL
 
 /*
  * The class predictions distribution is a 2*num_classes x bin_num matrix: rows
