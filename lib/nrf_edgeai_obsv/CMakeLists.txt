@@ -34,3 +34,11 @@ zephyr_library_sources_ifdef(CONFIG_NRF_EDGEAI_OBSV_METRIC_MEL_ENERGY_DESC
 zephyr_library_sources_ifdef(CONFIG_NRF_EDGEAI_OBSV_METRIC_MEL_SPECTRAL_DESC
   metrics/nrf_obsv_metric_mel_spectral_desc.c
 )
+
+zephyr_library_sources_ifdef(CONFIG_NRF_EDGEAI_OBSV_METRIC_FEATURES_RANGE_HEALTH
+  metrics/nrf_obsv_metric_features_range_health.c
+)
+
+zephyr_library_sources_ifdef(CONFIG_NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST
+  metrics/nrf_obsv_metric_episode_lc_hist.c
+)

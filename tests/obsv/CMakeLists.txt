@@ -21,6 +21,8 @@ target_sources(app PRIVATE
   src/suite_class_pred_dist.c
   src/suite_mel_energy_desc.c
   src/suite_mel_spectral_desc.c
+  src/suite_features_range_health.c
+  src/suite_episode_lc_hist.c
 )
 
 # Encoder CDDL conformance suite — only built when the encoder is enabled.

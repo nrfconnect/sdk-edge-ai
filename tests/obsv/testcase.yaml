@@ -15,3 +15,29 @@ tests:
   edgeai.obsv.mcd_wide:
     extra_configs:
       - CONFIG_NRF_EDGEAI_OBSV_MODEL_CERTAINTY_DESC_BIN_NUM=16
+
+  # Episode length-confidence histogram, the other length profiles. The default
+  # scenario covers the universal profile.
+  edgeai.obsv.elch_linear:
+    extra_configs:
+      - CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE=0
+
+  # Linear profile stretched over 20 inferences: width ceil(20 / 8) = 3, rounded up.
+  edgeai.obsv.elch_linear_top:
+    extra_configs:
+      - CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE=0
+      - CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LINEAR_TOP_BIN=20
+
+  edgeai.obsv.elch_octave:
+    extra_configs:
+      - CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE=2
+
+  edgeai.obsv.elch_custom:
+    extra_configs:
+      - CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE=3
+
+  # Flicker tolerance 1, equal to the cpd streak tolerance in prj.conf, so the
+  # cpd cross-check runs here too.
+  edgeai.obsv.elch_tol:
+    extra_configs:
+      - CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_TOL=1

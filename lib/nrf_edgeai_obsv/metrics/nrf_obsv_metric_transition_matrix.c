@@ -48,21 +48,15 @@ static void tm_init(const void *p_cfg, void *priv)
 	tm_clear(priv);
 }
 
-static void tm_update(const float *p_probs, uint16_t n, void *priv)
+static void tm_update(const float *p_probs, uint16_t n,
+		      const nrf_edgeai_obsv_probs_info_t *p_info, void *priv)
 {
 	_nrf_obsv_tm_hdr_t *hdr = priv;
 	uint32_t *matrix = tm_matrix(hdr);
+	const uint16_t cls = p_info->cls;
 
+	(void)p_probs;
 	assert(n <= hdr->num_classes);
-	uint16_t cls = 0;
-	float max_prob = p_probs[0];
-
-	for (uint16_t i = 1; i < n; i++) {
-		if (p_probs[i] > max_prob) {
-			max_prob = p_probs[i];
-			cls = i;
-		}
-	}
 
 	if (hdr->prev != NO_PREV_CLASS) {
 		matrix[(size_t)hdr->prev * hdr->num_classes + cls]++;
@@ -79,6 +73,7 @@ static void tm_snapshot(nrf_edgeai_obsv_metric_snapshot_t *out, void *priv)
 	out->version = METRIC_TRANSITION_MATRIX_VERSION;
 	out->num_rows = hdr->num_classes;
 	out->num_cols = hdr->num_classes;
+	out->counts_type = NRF_EDGEAI_OBSV_COUNTS_U32;
 	out->counts = tm_matrix(hdr);
 }
 
@@ -93,12 +88,12 @@ void nrf_edgeai_obsv_metric_tm_create(nrf_edgeai_obsv_metric_t *metric, void *bu
 	hdr->prev = NO_PREV_CLASS;
 
 	*metric = (nrf_edgeai_obsv_metric_t){
-		.init     = tm_init,
-		.update   = tm_update,
-		.clear    = tm_clear,
-		.finalize = NULL,
-		.snapshot = tm_snapshot,
-		.source   = NRF_EDGEAI_OBSV_SOURCE_PROBS,
-		.priv     = buf,
+		.init            = tm_init,
+		.update_probs    = tm_update,
+		.update_features = NULL,
+		.clear           = tm_clear,
+		.finalize        = NULL,
+		.snapshot        = tm_snapshot,
+		.priv            = buf,
 	};
 }
