@@ -18,7 +18,7 @@ Changelog
 See the list of changes for a specific release of the Axon NPU software.
 
 Release 2.1.1  23 Nov 2026
-===========================
+==========================
 
 * Added:
 
@@ -29,7 +29,7 @@ Release 2.1.1  23 Nov 2026
   * Output dequantization parameters for models compiled with the skip-softmax option set.
 
 Release 2.1.0  17 Nov 2026
-===========================
+==========================
 
 * Added:
 
@@ -62,7 +62,7 @@ Release 2.0.1  21 Sep 2026
      * Added writing of output dequantization parameters to the model file.
 
 Release 2.0.0  14 Sep 2026
-===========================
+==========================
 
 .. toggle::
 
@@ -178,8 +178,6 @@ Release 1.2.0  16 Apr 2026
 
      * Quantization multiplier misapplied under some circumstances when one input to an Add operation is packed and the other is unpacked. You must recompile models to apply this fix.
 
-
-
    .. rubric:: Compatibility
 
    * Older model versions are compatible with the latest driver.
@@ -190,7 +188,7 @@ Release 1.2.0  16 Apr 2026
      * Older driver versions will not compile models with the ``RESIZE_NEAREST_NEIGHBOR`` operation.
 
 Release 1.1.0  19 Mar 2026
-===========================
+==========================
 
 .. toggle::
 
