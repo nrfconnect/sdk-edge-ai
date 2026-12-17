@@ -155,7 +155,13 @@ METRIC_NAMES = {
     3: "transition_matrix",
     4: "mel_energy_desc",
     5: "mel_spectral_desc",
+    6: "episode_lc_hist",
+    9: "features_range_health",
 }
+
+# episode_lc_hist "c" row: the length profile, the flicker tolerance, then one lower
+# bound per length bin.
+ELCH_LEN_PROFILES = {0: "linear", 1: "universal", 2: "octave", 3: "custom"}
 
 # Meaning and order of the columns of the optional per-metric "c" (config) matrix,
 # keyed by metric id. Mirrors the "c" notes in lib/nrf_edgeai_obsv/obsv.cddl; a metric id
@@ -163,7 +169,10 @@ METRIC_NAMES = {
 METRIC_CONFIG_FIELDS = {
     2: ("streak_top", "streak_tol"),  # class_pred_dist
     4: ("scale_p01_milli", "scale_p99_milli"),  # mel_energy_desc
+    # 6 (episode_lc_hist) has a variable-width row, named in _decode_one_obsv_payload.
 }
+# Config fields that are signed.
+METRIC_CONFIG_SIGNED = {"scale_p01_milli", "scale_p99_milli"}
 
 EVENT_TYPES = {
     2: "heartbeat",
@@ -184,6 +193,11 @@ CDR_LIST_PER_PAGE_CAP = 250
 # ---------------------------------------------------------------------------
 # Shared payload decoding (used by both local and cloud modes)
 # ---------------------------------------------------------------------------
+
+
+def _as_int32(v: int) -> int:
+    """Fold a legacy uint32 two's-complement wire value to int32; signed ints pass through."""
+    return v - (1 << 32) if v >= (1 << 31) else v
 
 
 def _decode_one_obsv_payload(decoded: dict, validate: bool = False) -> dict[str, Any]:
@@ -225,7 +239,16 @@ def _decode_one_obsv_payload(decoded: dict, validate: bool = False) -> dict[str,
             fields = METRIC_CONFIG_FIELDS.get(mid)
             # Named view only for a single config row of the documented width.
             if fields and len(cfg) == 1 and len(cfg[0]) == len(fields):
-                entry["config_named"] = dict(zip(fields, cfg[0], strict=True))
+                entry["config_named"] = {
+                    name: (_as_int32(v) if name in METRIC_CONFIG_SIGNED else v)
+                    for name, v in zip(fields, cfg[0], strict=True)
+                }
+            elif mid == 6 and len(cfg) == 1 and len(cfg[0]) >= 2:
+                entry["config_named"] = {
+                    "len_profile": ELCH_LEN_PROFILES.get(cfg[0][0], f"unknown_{cfg[0][0]}"),
+                    "episode_tol": cfg[0][1],
+                    "len_bounds": list(cfg[0][2:]),
+                }
 
         if validate:
             row_sums = [sum(row) for row in data if isinstance(row, list)]
@@ -257,10 +280,78 @@ def _decode_one_obsv_payload(decoded: dict, validate: bool = False) -> dict[str,
                 # confident_switches] zero-padded) that do NOT sum to n.
                 entry["entropy_row_matches_n"] = len(row_sums) > 0 and row_sums[0] == n
                 entry["margin_row_matches_n"] = len(row_sums) > 1 and row_sums[1] == n
+            if mid == 6:
+                _validate_elch(entry, row_sums, n, (decoded.get("model") or {}).get("num_classes"))
+            if mid == 9 and isinstance(nf, int):
+                # features_range_health is 2 rows: row 0 (position) holds one count per
+                # monitored feature value, so it has no fixed total; row 1 (oor_count)
+                # holds one count per feature frame, so it must total num_features.
+                entry["oor_row_matches_num_features"] = len(row_sums) > 1 and row_sums[1] == nf
 
         result["metrics"].append(entry)
 
+    if validate:
+        _cross_check_episodes(result["metrics"])
+
     return result
+
+
+def _validate_elch(entry: dict[str, Any], row_sums: list[int], n: Any, num_classes: Any) -> None:
+    """episode_lc_hist: shape, config row and totals.
+
+    The matrix is (num_classes * conf_bins) x len_bins, row class * conf_bins +
+    conf_bin. One count per completed episode, so the total is at most n (the
+    episode still running is not counted).
+    """
+    total = sum(row_sums)
+    entry["total_episodes"] = total
+    if isinstance(n, int):
+        entry["episodes_le_n"] = total <= n
+    rows, cols = entry["shape"]
+    if isinstance(num_classes, int) and num_classes > 0:
+        entry["rows_divisible_by_num_classes"] = rows % num_classes == 0
+        if rows % num_classes == 0:
+            conf_bins = rows // num_classes
+            entry["conf_bins"] = conf_bins
+            entry["episodes_per_class"] = [
+                sum(row_sums[c * conf_bins : (c + 1) * conf_bins]) for c in range(num_classes)
+            ]
+    bounds = (entry.get("config_named") or {}).get("len_bounds")
+    if bounds is not None:
+        entry["len_bounds_valid"] = (
+            len(bounds) == cols
+            and bool(bounds)
+            and bounds[0] == 1
+            and all(a < b for a, b in zip(bounds, bounds[1:], strict=False))
+        )
+
+
+def _cross_check_episodes(metrics: list[dict[str, Any]]) -> None:
+    """episode_lc_hist against the cpd streak rows, when both use the same tolerance.
+
+    With episode_tol == streak_tol a cpd streak and an episode_lc_hist episode follow
+    the same rule (the same frames bridged, the same restart), and both drop the
+    running one and restart on reset: the episodes of class c equal the sum of cpd
+    streak row c. A mismatch means the trackers disagree (a firmware bug). Not
+    comparable (None) when cpd is absent, either tolerance is missing, or the two
+    tolerances differ.
+    """
+    cpd = next((m for m in metrics if m["id"] == 2), None)
+    tol_c = ((cpd or {}).get("config_named") or {}).get("streak_tol")
+    streaks = None
+    if cpd and tol_c is not None:
+        half = len(cpd["data"]) // 2
+        streaks = [sum(r) for r in cpd["data"][half:]]
+
+    for m in metrics:
+        if m["id"] != 6:
+            continue
+        per_class = m.get("episodes_per_class")
+        tol_e = (m.get("config_named") or {}).get("episode_tol")
+        if streaks is None or per_class is None or tol_e != tol_c:
+            m["episodes_match_cpd_streaks"] = None
+        else:
+            m["episodes_match_cpd_streaks"] = per_class == streaks
 
 
 def _decode_obsv_cdr(payload: bytes, validate: bool = False) -> list[dict[str, Any]]:
