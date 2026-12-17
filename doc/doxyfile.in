@@ -2414,6 +2414,8 @@ PREDEFINED             = __DOXYGEN__ \
                          CONFIG_NRF_EDGEAI_OBSV_METRIC_TRANSITION_MATRIX \
                          CONFIG_NRF_EDGEAI_OBSV_METRIC_MEL_ENERGY_DESC \
                          CONFIG_NRF_EDGEAI_OBSV_METRIC_MEL_SPECTRAL_DESC \
+                         CONFIG_NRF_EDGEAI_OBSV_METRIC_FEATURES_RANGE_HEALTH \
+                         CONFIG_NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST \
 
 # If the MACRO_EXPANSION and EXPAND_ONLY_PREDEF tags are set to YES then this
 # tag can be used to specify a list of macro names that should be expanded. The

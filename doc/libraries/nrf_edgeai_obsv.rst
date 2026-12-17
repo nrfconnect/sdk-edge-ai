@@ -18,7 +18,7 @@ For a conceptual introduction to model observability, what it enables, and how i
 
 Metrics are driven by two input streams.
 Output metrics consume the model's class-probability vector passed to :c:func:`nrf_edgeai_obsv_update_probs`, while input-feature metrics consume the extracted feature vector fed to the model and passed to :c:func:`nrf_edgeai_obsv_update_features`.
-Each metric declares which stream it consumes through its ``source`` field, and the library routes every update only to the metrics that match.
+Each metric has one update callback per stream, ``update_probs`` and ``update_features``, and the library calls only the callbacks that the metric sets.
 The two streams are counted independently: every call to :c:func:`nrf_edgeai_obsv_update_probs` advances the ``num_inferences`` counter and every call to :c:func:`nrf_edgeai_obsv_update_features` advances the separate ``num_features`` counter.
 
 The module is organized as three cooperating layers:
@@ -130,7 +130,7 @@ The following diagram shows how the application initializes observability and up
      Rt --> App : extracted feature vector
      App -> Obsv : nrf_edgeai_obsv_update_features(ctx, feats, n)
      Obsv -> Obsv : lock ctx->lock
-     Obsv -> Metric : update registered FEATURES-source metrics
+     Obsv -> Metric : update_features() of registered metrics
      Obsv -> Obsv : unlock ctx->lock
    end
 
@@ -140,7 +140,7 @@ The following diagram shows how the application initializes observability and up
 
    App -> Obsv : nrf_edgeai_obsv_update_probs(ctx, probs)
    Obsv -> Obsv : lock ctx->lock
-   Obsv -> Metric : update registered PROBS-source metrics
+   Obsv -> Metric : update_probs() of registered metrics
    Obsv -> Obsv : unlock ctx->lock
 
 The following diagram shows how the Memfault integration encodes accumulated metric snapshots and stages them for transport.
@@ -362,11 +362,71 @@ For each inference it derives, in one pass over the probability vector:
 
 One bin count, ``CONFIG_NRF_EDGEAI_OBSV_MODEL_CERTAINTY_DESC_BIN_NUM``, is shared by the two histogram rows and sizes the stability row.
 
+.. _nrf_edgeai_obsv_metrics_built_in_episode_lc_hist:
+
+Episode length-confidence histogram
+-----------------------------------
+
+The episode length-confidence histogram shows, per class, how long the model's episodes last and how confident the model is during them, in a ``(num_classes × CONF_BINS) × LEN_BINS`` matrix of ``uint16_t`` counters.
+A cell stops at 65535 instead of wrapping around.
+An *episode* is a maximal run of consecutive inferences with the same dominant class (the argmax of the probability vector).
+Up to ``CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_TOL`` consecutive mismatching inferences are bridged without ending the episode (flicker tolerance) and count neither toward its length nor toward its mean; a longer run of mismatches ends it.
+The bridged inferences of the class that ends the episode start that class's new episode.
+The default tolerance of ``0`` makes any change of the dominant class end the episode.
+
+Each completed episode increments exactly one cell:
+
+* The row is ``class × CONF_BINS + conf_bin``, where ``conf_bin`` bins the episode's mean top-1 probability uniformly over ``[0, 1]``.
+  The bins are ``[k / CONF_BINS, (k + 1) / CONF_BINS)``, and a mean of exactly 1 lands in the last bin.
+* The column is the bin of the episode's length, in inferences, under the length profile.
+  The last length bin is open-ended.
+
+The metric keeps only the running episode: its class, its length and the running mean of its top-1 probabilities, plus the same for the bridged run.
+The mean is updated with one float division per inference, and stays within the float precision however long the episode lasts; both bins are computed once, when the episode ends.
+The episode still in progress when the snapshot is taken is not counted, so the matrix totals at most the inference count.
+A reset clears the counters and the running episode.
+With ``CONFIG_NRF_EDGEAI_OBSV_CLASS_PRED_DIST_STREAK_TOL`` equal to the episode tolerance, the episodes of each class equal the streaks in the class's streak row of the :ref:`class predictions distribution <nrf_edgeai_obsv_metrics_built_in_class_pred>`.
+
+The length profile, ``CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE``, sets the lower bounds of the length bins.
+For the default of 8 bins (``CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_BINS``, 2 to 16):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Profile
+     - Lower bounds of the length bins, in inferences
+   * - ``0`` linear
+     - 1, 2, 3, 4, 5, 6, 7, 8+
+   * - ``1`` universal (default)
+     - 1, 2, 3, 4, 6, 8, 12, 16+
+   * - ``2`` octave
+     - 1, 2, 4, 8, 16, 32, 64, 128+
+   * - ``3`` custom
+     - The table that the application passes to :c:func:`nrf_edgeai_obsv_metric_elch_create`
+
+The linear profile resolves short episodes best and the octave profile covers the widest range.
+By default each linear bin is one inference wide.
+To cover longer episodes with the same number of bins, set ``CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LINEAR_TOP_BIN`` to the episode length the bins must reach.
+Every bin is then ``ceil(LINEAR_TOP_BIN / LEN_BINS)`` inferences wide, and the last bin stays open-ended.
+For example, 10 bins and a value of 30 give the lower bounds 1, 4, 7, ..., 28+.
+A value that is not a multiple of the bin count rounds the width up, so the bins cover slightly more than requested.
+A value of 0, or one not above the bin count, keeps one inference per bin.
+The universal profile keeps the lengths 1, 2 and 3 exact, uses two bins per octave from 4 to 15, and one bin per two octaves from 16, so more bins extend its range by a factor of four each.
+For the custom profile, the application passes ``CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_BINS`` lower bounds to :c:func:`nrf_edgeai_obsv_metric_elch_create`, starting at 1 and strictly increasing.
+The metric copies them, so the table does not have to outlive the call.
+The other profiles compute their bounds and take ``NULL``.
+
+Many short, low-confidence episodes mean the model flickers between classes.
+Long, confident episodes mean stable recognition.
+The confidence is the model's top-1 probability, not a calibrated probability that the prediction is right.
+The metric reports its configuration as the single-row matrix ``"c": [[len_profile, episode_tol, b_0, ..., b_{LEN_BINS-1}]]``, the profile, the flicker tolerance and the lower bound of every length bin, so a decoded dump can be read without the build configuration.
+
 Input-feature metrics
 ---------------------
 
 The following metrics consume the input-feature stream fed through :c:func:`nrf_edgeai_obsv_update_features`, rather than the output probabilities.
-They target audio mel-spectrogram features (for example, wake-word and keyword-spotting models), but apply to any non-negative feature vector.
+The mel descriptors target audio mel-spectrogram features (for example, wake-word and keyword-spotting models), but apply to any non-negative feature vector.
+The features range health metric applies to any model that ships feature scaling tables.
 
 .. _nrf_edgeai_obsv_metrics_built_in_mel_energy:
 
@@ -389,13 +449,66 @@ The mel spectral descriptor summarizes per-frame spectral shape of the input mel
 It produces an ``8 × bin_num`` matrix with one ``[0, 1]`` histogram row per statistic: low, mid, and high band energy ratios, spectral centroid, spread, entropy, flatness, and contrast.
 Every statistic is scale-invariant (it divides by the total energy or the mean), so no amplitude calibration is needed.
 
+.. _nrf_edgeai_obsv_metrics_built_in_features_range_health:
+
+Features range health
+---------------------
+
+The features range health compares every value of the input-feature vector with the range the model was trained on, and shows the result as two histograms in a ``2 × bin_num`` matrix of ``uint32_t`` counters.
+It catches a change of the input itself, such as a sensor offset or a gain change, before the change reaches the model's output.
+The range of each feature comes from the model's feature scaling tables, the minimum and the maximum of every feature, which you pass to :c:func:`nrf_edgeai_obsv_metric_frh_create`.
+Each feature value is placed on its range as ``position = (value - min) / (max - min)``, where ``0`` is the training minimum and ``1`` is the training maximum.
+
+The two rows are as follows:
+
+* Row 0, *position*: for every feature value, one count in the bin of its position, ``min(floor(position × bin_num), bin_num - 1)``, with the positions clamped to ``[0, 1]``.
+  A value below the range counts in the first bin, and a value above the range counts in the last bin.
+  A NaN value is not counted in this row.
+  The row shows where in the trained range the inputs sit.
+* Row 1, *out-of-range count*: for every feature vector, one count per vector, where *K* is the number of features of that vector outside ``[min, max]`` and *n* is the number of features.
+  A NaN value counts as out of range.
+  The first bin takes exactly *K* = 0.
+  The other bins spread *K* = 1 to *n* evenly: the bin is ``ceil(K × (bin_num - 1) / n)``, so the last bin takes the vectors with all *n* features out of range.
+  The row sums to the number of feature vectors, and it shows how many features leave their range at once, which is typical for a gain or offset change of the whole input.
+
+A feature whose scale has ``max <= min`` carries no range, and the metric does not monitor it.
+The metric reports no ``"c"`` matrix and reports ``"v": 1``.
+
+A healthy device is not at zero out-of-range values: values sit near the trained extremes, and the sensor gain differs from device to device.
+Read the metric as a change against the device's own earlier reports, and not as an absolute limit.
+
+Consider the following when you create the metric:
+
+* The metric keeps a pointer to the minimum table.
+  The table must stay valid for as long as the metric is registered, for example, a ``static const`` array.
+* The tables are ``float`` arrays.
+  If the model scale tables are integer-typed (for example, ``nrf_user_input_t`` or ``nrf_user_feature_t``), pass ``float`` copies.
+* The maximum table is read only inside :c:func:`nrf_edgeai_obsv_metric_frh_create`, which stores the range ``max - min``.
+* The vector you pass to :c:func:`nrf_edgeai_obsv_update_features` must have the same length as the tables.
+  The metric ignores a vector of another length.
+* The storage header holds a pointer, so the buffer must be aligned to ``sizeof(void *)``.
+
+The following example registers the metric for a model with ``N_FEATURES`` features:
+
+.. code-block:: c
+
+   static const float feat_min[N_FEATURES] = { /* from the model scale table */ };
+   static const float feat_max[N_FEATURES] = { /* from the model scale table */ };
+
+   static uint32_t frh_buf[NRF_EDGEAI_OBSV_FRH_STORAGE_BYTES(N_FEATURES) / sizeof(uint32_t)]
+           __aligned(sizeof(void *));
+   static nrf_edgeai_obsv_metric_t frh;
+
+   nrf_edgeai_obsv_metric_frh_create(&frh, frh_buf, N_FEATURES, feat_min, feat_max);
+   nrf_edgeai_obsv_register(&obsv_ctx, &frh, NULL);
+
 .. _nrf_edgeai_obsv_metrics_custom:
 
 Custom metrics
 ==============
 
 You can implement additional metrics by filling in an :c:type:`nrf_edgeai_obsv_metric_t` operation table and registering it with the :c:func:`nrf_edgeai_obsv_register` function.
-A metric consists of five callbacks, a ``source`` field, and a ``priv`` pointer to its own storage:
+A metric consists of up to six callbacks and a ``priv`` pointer to its own storage:
 
 .. list-table:: Observability metric callbacks
    :widths: auto
@@ -407,9 +520,12 @@ A metric consists of five callbacks, a ``source`` field, and a ``priv`` pointer 
    * - ``init(cfg, priv)``
      - yes
      - Zero counters and apply optional configuration.
-   * - ``update(data, n, priv)``
-     - yes
-     - Consume one vector from the metric's source stream: class probabilities or input features.
+   * - ``update_probs(probs, n, info, priv)``
+     - no
+     - Consume one class-probability vector together with its dominant class and top-2 probabilities. Set for a metric of the model output.
+   * - ``update_features(feats, n, priv)``
+     - no
+     - Consume one extracted input-feature vector. Set for a metric of the model input.
    * - ``clear(priv)``
      - no
      - Zero counters without touching configuration (called by :c:func:`nrf_edgeai_obsv_reset`). Set to ``NULL`` if reset is a no-op.
@@ -418,17 +534,44 @@ A metric consists of five callbacks, a ``source`` field, and a ``priv`` pointer 
      - Compute derived values before a snapshot is taken. Set to ``NULL`` if not needed.
    * - ``snapshot(out, priv)``
      - yes
-     - Populate a read-only :c:struct:`nrf_edgeai_obsv_metric_snapshot_t` view. The ``counts`` pointer must remain valid for the lifetime of the metric instance.
+     - Populate a read-only :c:struct:`nrf_edgeai_obsv_metric_snapshot_t` view. The counter pointer must remain valid for the lifetime of the metric instance.
 
-The snapshot exposes counters as a flat row-major ``uint32_t`` matrix of ``num_rows × num_cols`` elements.
+The snapshot exposes counters as a flat row-major matrix of ``num_rows × num_cols`` elements.
+The ``counts_type`` field names their type, and the matching member of the counter union holds the pointer:
+
+* ``NRF_EDGEAI_OBSV_COUNTS_U32`` - ``uint32_t`` counters in ``counts``.
+* ``NRF_EDGEAI_OBSV_COUNTS_U16`` - ``uint16_t`` counters in ``counts16``.
+
+Every metric must set ``counts_type`` explicitly.
+The zero value, ``NRF_EDGEAI_OBSV_COUNTS_NONE``, marks a snapshot that did not set it.
+With ``CONFIG_ASSERT`` enabled, the library asserts, right after each ``snapshot()`` call, that the type is known and its pointer is set, so a metric that leaves ``counts_type`` unset stops at the assertion.
+With assertions disabled, the encoder skips such a snapshot and the payload fails to encode.
+Code that reads a snapshot through :c:func:`nrf_edgeai_obsv_for_each_metric` must check ``counts_type`` before it reads the counters, and must not read a type it does not know.
+Both types are encoded the same way on the wire, as CBOR unsigned integers.
 A metric can also report the configuration its counters were gathered with, as a second flat row-major ``int32_t`` matrix of ``config_rows × config_cols`` elements at ``config``.
 Like ``counts``, the pointer must remain valid for the lifetime of the metric instance, and the matrix is encoded under the optional ``"c"`` key of the metric.
 The meaning and order of the values is fixed per metric ID and version.
 The core zero-initializes the snapshot before calling ``snapshot()``, so a metric that leaves ``config`` as ``NULL`` emits no ``"c"`` key.
 Metrics with a single scalar value use ``num_rows = 1, num_cols = 1``.
 
-Set the ``source`` field to select the input stream the metric consumes: ``NRF_EDGEAI_OBSV_SOURCE_PROBS`` (the default, ``0``) for the class-probability vector, or ``NRF_EDGEAI_OBSV_SOURCE_FEATURES`` for the input-feature vector.
-The ``update`` callback then receives that stream, and the ``n`` argument is the class count for probabilities or the feature-vector length for features.
+Set the update callback of each stream the metric consumes:
+
+* ``update_probs`` - Called on every :c:func:`nrf_edgeai_obsv_update_probs` call.
+  The ``n`` argument is the class count.
+* ``update_features`` - Called on every :c:func:`nrf_edgeai_obsv_update_features` call.
+  The ``n`` argument is the feature-vector length.
+
+A metric can set both callbacks to consume both streams.
+The library delivers the two streams through separate calls, in the order your application makes them.
+
+For each inference, the library computes an :c:struct:`nrf_edgeai_obsv_probs_info_t` once and passes it to every ``update_probs`` callback, so the metrics do not scan the vector for the same values again.
+The structure holds the following values:
+
+* ``cls`` - The index of the largest probability. When probabilities tie for the maximum, the lowest index wins.
+* ``top1`` - The largest probability.
+* ``top2`` - The largest probability among the other classes, or ``0`` for a single-class model.
+
+The pointer is valid only during the callback, so do not keep it.
 
 Custom metric IDs
 -----------------
@@ -484,18 +627,15 @@ It produces a 1 × ``num_classes`` row of ``uint32_t`` counters, with storage pa
        memset(priv, 0, MY_NUM_CLASSES * sizeof(uint32_t));
    }
 
-   static void my_update(const float *probs, uint16_t n, void *priv)
+   static void my_update_probs(const float *probs, uint16_t n,
+                               const nrf_edgeai_obsv_probs_info_t *info, void *priv)
    {
        uint32_t *counts = (uint32_t *)priv;
-       uint16_t argmax = 0;
 
-       /* When probabilities tie for the maximum, the lowest index wins. */
-       for (uint16_t i = 1; i < n; i++) {
-           if (probs[i] > probs[argmax]) {
-               argmax = i;
-           }
-       }
-       counts[argmax]++;
+       ARG_UNUSED(probs);
+       ARG_UNUSED(n);
+       /* The library computes the argmax once for all metrics. */
+       counts[info->cls]++;
    }
 
    static void my_snapshot(nrf_edgeai_obsv_metric_snapshot_t *out, void *priv)
@@ -504,6 +644,7 @@ It produces a 1 × ``num_classes`` row of ``uint32_t`` counters, with storage pa
        out->version   = MY_METRIC_VER;
        out->num_rows  = 1U;
        out->num_cols  = MY_NUM_CLASSES;
+       out->counts_type = NRF_EDGEAI_OBSV_COUNTS_U32;
        out->counts    = (uint32_t *)priv;
    }
 
@@ -512,12 +653,13 @@ It produces a 1 × ``num_classes`` row of ``uint32_t`` counters, with storage pa
    {
        ARG_UNUSED(n_classes); /* stored implicitly via MY_NUM_CLASSES in callbacks */
        *metric = (nrf_edgeai_obsv_metric_t){
-           .init     = my_init,
-           .update   = my_update,
-           .clear    = my_clear,
-           .finalize = NULL,
-           .snapshot = my_snapshot,
-           .priv     = buf,
+           .init            = my_init,
+           .update_probs    = my_update_probs,
+           .update_features = NULL,
+           .clear           = my_clear,
+           .finalize        = NULL,
+           .snapshot        = my_snapshot,
+           .priv            = buf,
        };
    }
 
@@ -553,8 +695,10 @@ Enable at least one metric to start collecting data:
     ``CONFIG_NRF_EDGEAI_OBSV_METRIC_TRANSITION_MATRIX``.
   * For the :ref:`class predictions distribution <nrf_edgeai_obsv_metrics_built_in_class_pred>`, enable ``CONFIG_NRF_EDGEAI_OBSV_METRIC_CLASS_PRED_DIST``, and set the shared bin count, the top-bin streak length, and the flicker tolerance through the matching ``CONFIG_NRF_EDGEAI_OBSV_CLASS_PRED_DIST_*`` options.
   * For the :ref:`model certainty descriptor <nrf_edgeai_obsv_metrics_built_in_certainty>`, enable ``CONFIG_NRF_EDGEAI_OBSV_METRIC_MODEL_CERTAINTY_DESC``, and set the bin count shared by its entropy and top-2 margin rows through ``CONFIG_NRF_EDGEAI_OBSV_MODEL_CERTAINTY_DESC_BIN_NUM``.
+  * For the :ref:`episode length-confidence histogram <nrf_edgeai_obsv_metrics_built_in_episode_lc_hist>`, enable ``CONFIG_NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST``, and set the length bin count, the confidence bin count, the length profile, and the flicker tolerance through ``CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_BINS``, ``CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_CONF_BINS``, ``CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE``, and ``CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_TOL``.
   * For the :ref:`mel energy descriptor <nrf_edgeai_obsv_metrics_built_in_mel_energy>`, enable ``CONFIG_NRF_EDGEAI_OBSV_METRIC_MEL_ENERGY_DESC``, and set the bin count, the maximum feature length, and the ``[p01, p99]`` scaling percentiles through the matching ``CONFIG_NRF_EDGEAI_OBSV_MEL_ENERGY_DESC_*`` options.
   * For the :ref:`mel spectral descriptor <nrf_edgeai_obsv_metrics_built_in_mel_spectral>`, enable ``CONFIG_NRF_EDGEAI_OBSV_METRIC_MEL_SPECTRAL_DESC``, and set the bin count through ``CONFIG_NRF_EDGEAI_OBSV_MEL_SPECTRAL_DESC_BIN_NUM``.
+  * For the :ref:`features range health <nrf_edgeai_obsv_metrics_built_in_features_range_health>`, enable ``CONFIG_NRF_EDGEAI_OBSV_METRIC_FEATURES_RANGE_HEALTH``, and set the bin count of its two rows through ``CONFIG_NRF_EDGEAI_OBSV_FEATURES_RANGE_HEALTH_BIN_NUM``.
 
 * Custom metrics:
 
@@ -602,15 +746,17 @@ To integrate the library into your application, complete the following steps:
    * :c:func:`nrf_edgeai_obsv_metric_tm_create` for the transition matrix.
    * :c:func:`nrf_edgeai_obsv_metric_cpd_create` for the class predictions distribution.
    * :c:func:`nrf_edgeai_obsv_metric_mcd_create` for the model certainty descriptor.
+   * :c:func:`nrf_edgeai_obsv_metric_elch_create` for the episode length-confidence histogram.
    * :c:func:`nrf_edgeai_obsv_metric_med_create` for the mel energy descriptor.
    * :c:func:`nrf_edgeai_obsv_metric_msd_create` for the mel spectral descriptor.
+   * :c:func:`nrf_edgeai_obsv_metric_frh_create` for the features range health.
 
    Size each buffer with the matching ``NRF_EDGEAI_OBSV_*_STORAGE_BYTES`` macro.
 #. Register the metrics with the context using the :c:func:`nrf_edgeai_obsv_register` function.
 #. Bind the Memfault transport once at application startup using the :c:func:`nrf_edgeai_obsv_memfault_init` function.
 #. If you registered input-feature metrics, obtain the feature vector from your inference engine and pass it to the :c:func:`nrf_edgeai_obsv_update_features` function before running inference.
    With the nRF Edge AI Lib, call the :c:func:`nrf_edgeai_process_features` function once the input window is full, and read the resulting vector through the :c:func:`nrf_edgeai_dsp_features_ctx` function.
-   The :c:func:`nrf_edgeai_obsv_update_features` call routes only to feature-source metrics and advances the feature counter.
+   The :c:func:`nrf_edgeai_obsv_update_features` call routes only to the metrics that set ``update_features`` and advances the feature counter.
 #. Call the :c:func:`nrf_edgeai_obsv_update_probs` function with the output probability vector after every inference.
 #. Call the :c:func:`nrf_edgeai_obsv_memfault_collect` function periodically, or enable the ``CONFIG_NRF_EDGEAI_OBSV_MEMFAULT_AUTO_COLLECT`` Kconfig option.
 
