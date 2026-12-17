@@ -9,6 +9,7 @@
 .. _`Data Forwarder Host artifacts`: https://files.nordicsemi.com/artifactory/edge-ai/external/tools/dfh
 .. _`Nordic Edge AI Lab`: https://ai.lab.nordicsemi.com/
 .. _`nRF54LM20B`: https://www.nordicsemi.com/Products/nRF54LM20B
+.. _`nRF7120E`: https://www.nordicsemi.com/Products/nRF7120
 .. _`Axon NPU`: https://www.nordicsemi.com/Products/Technologies/Edge-AI/Axon-NPU
 .. _`Neuton models`: https://www.nordicsemi.com/Products/Technologies/Edge-AI/Neuton-models
 .. _`Nordic Edge AI Lab ready-to-use models`: https://app.lab.nordicsemi.com/#/ready-to-use-models

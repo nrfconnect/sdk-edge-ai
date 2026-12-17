@@ -58,3 +58,55 @@ section.numbered-step > h4::before {
     display: inline-block;
     padding-left: 1.5em;
 }
+
+/* Group bands in edge-ai-maturity tables (aligned with ncs-addons-doc addon-compatibility-detail). */
+.rst-content table.docutils.edge-ai-maturity > tbody > tr:has(.maturity-group-title) > td,
+.rst-content table.docutils.edge-ai-maturity > tbody > tr:has(.maturity-group-title) > th,
+.rst-content table.docutils.edge-ai-maturity > tbody > tr:has(.maturity-group-title) > td > p,
+.rst-content table.docutils.edge-ai-maturity > tbody > tr:has(.maturity-group-title) > th > p,
+.rst-content table.docutils.edge-ai-maturity > tbody > tr:has(.maturity-group-title) .maturity-group-title {
+    background-color: #c5e8f2 !important;
+    color: #333f48 !important;
+    font-family: Carlito, sans-serif !important;
+    font-size: 14px !important;
+    font-weight: 400 !important;
+    line-height: 23px !important;
+    text-decoration: none !important;
+}
+
+.rst-content table.docutils.edge-ai-maturity > tbody > tr:has(.maturity-group-title) .maturity-group-title {
+    font-weight: 700 !important;
+}
+
+/* Component column: normal body cells (no list-table stub-column grey). */
+.rst-content table.docutils.edge-ai-maturity > tbody > tr:not(:has(.maturity-group-title)) > td:first-child,
+.rst-content table.docutils.edge-ai-maturity > tbody > tr:not(:has(.maturity-group-title)) > td:first-child > p {
+    background-color: #ffffff !important;
+}
+
+/* Software maturity: one footnote for many table cells — hide (1,2,3,…) backref list. */
+.rst-content #library-and-integration-maturity aside.footnote .backrefs {
+    display: none;
+}
+
+/* Keep [1] and definition on one line (override basic.css float + margin-left). */
+.rst-content #library-and-integration-maturity aside.footnote.brackets {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35em;
+    max-width: 100%;
+}
+
+.rst-content #library-and-integration-maturity aside.footnote.brackets > span.label {
+    float: none;
+    flex: 0 0 auto;
+}
+
+.rst-content #library-and-integration-maturity aside.footnote.brackets > p {
+    float: none;
+    flex: 1 1 12rem;
+    margin: 0;
+    max-width: 100% !important;
+}
