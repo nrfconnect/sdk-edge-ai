@@ -13,11 +13,11 @@ For versioning details and compatibility rules, see :ref:`release_model`.
 
 Each release is documented in the :ref:`release_notes`, with component-level changes in the :ref:`axon_npu_changelog` and :ref:`nrf_edgeai_changelog`.
 The :ref:`software_maturity` page summarizes which features are supported or experimental in the current release.
-Any issues found after a release are listed on the :ref:`known_issues` page.
+
+Any issues found after a release are listed on the `known issues page on the main branch`_.
 
 .. toctree::
    :maxdepth: 1
-   :hidden:
    :caption: Subpages:
 
    releases_and_maturity/release_model

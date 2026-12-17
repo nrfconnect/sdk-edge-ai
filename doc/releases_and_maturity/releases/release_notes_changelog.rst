@@ -14,7 +14,7 @@ You can also view detailed changelog pages for:
 * :ref:`Axon NPU <axon_npu_changelog>`
 * :ref:`nRF Edge AI Lib <nrf_edgeai_changelog>`
 
-For the list of potential issues, see the :ref:`known_issues` page.
+For the list of potential issues, see the `known issues page on the main branch`_.
 
 Changelog
 *********
