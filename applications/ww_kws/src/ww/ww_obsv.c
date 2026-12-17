@@ -34,13 +34,9 @@ BUILD_ASSERT(CONFIG_NRF_EDGEAI_OBSV_MAX_CLASSES >= WW_OBSV_CLASSES,
 
 static nrf_edgeai_obsv_ctx_t ctx;
 
-/* One descriptor and one counter buffer per metric. Only cpd and tm scale with
+/* One descriptor and one counter buffer per metric. Only tm and elch scale with
  * the class count; the other buffers are fixed by their row and bin counts.
  */
-#if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_CLASS_PRED_DIST)
-static nrf_edgeai_obsv_metric_t cpd;
-static uint32_t cpd_buf[OBSV_WORDS(NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(WW_OBSV_CLASSES))];
-#endif
 #if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_TRANSITION_MATRIX)
 static nrf_edgeai_obsv_metric_t tm;
 static uint32_t tm_buf[OBSV_WORDS(NRF_EDGEAI_OBSV_TM_STORAGE_BYTES(WW_OBSV_CLASSES))];
@@ -58,6 +54,10 @@ BUILD_ASSERT(WW_OBSV_FEATURES <= CONFIG_NRF_EDGEAI_OBSV_MEL_ENERGY_DESC_MAX_FEAT
 #if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_MEL_SPECTRAL_DESC)
 static nrf_edgeai_obsv_metric_t msd;
 static uint32_t msd_buf[OBSV_WORDS(NRF_EDGEAI_OBSV_MSD_STORAGE_BYTES(WW_OBSV_FEATURES))];
+#endif
+#if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST)
+static nrf_edgeai_obsv_metric_t elch;
+static uint32_t elch_buf[OBSV_WORDS(NRF_EDGEAI_OBSV_ELCH_STORAGE_BYTES(WW_OBSV_CLASSES))];
 #endif
 
 int ww_obsv_init(nrf_edgeai_t *model)
@@ -82,14 +82,6 @@ int ww_obsv_init(nrf_edgeai_t *model)
 	/* Create each metric over its own buffer, then register it. The dump and CDR
 	 * payload follow the registration order.
 	 */
-#if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_CLASS_PRED_DIST)
-	nrf_edgeai_obsv_metric_cpd_create(&cpd, cpd_buf, WW_OBSV_CLASSES);
-	err = nrf_edgeai_obsv_register(&ctx, &cpd, NULL);
-	if (err) {
-		LOG_ERR("Failed to register cpd metric (err %d)", err);
-		return err;
-	}
-#endif
 #if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_TRANSITION_MATRIX)
 	nrf_edgeai_obsv_metric_tm_create(&tm, tm_buf, WW_OBSV_CLASSES);
 	err = nrf_edgeai_obsv_register(&ctx, &tm, NULL);
@@ -119,6 +111,15 @@ int ww_obsv_init(nrf_edgeai_t *model)
 	err = nrf_edgeai_obsv_register(&ctx, &msd, NULL);
 	if (err) {
 		LOG_ERR("Failed to register msd metric (err %d)", err);
+		return err;
+	}
+#endif
+#if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST)
+	/* Linear length profile from Kconfig: no custom bounds table. */
+	nrf_edgeai_obsv_metric_elch_create(&elch, elch_buf, WW_OBSV_CLASSES, NULL);
+	err = nrf_edgeai_obsv_register(&ctx, &elch, NULL);
+	if (err) {
+		LOG_ERR("Failed to register elch metric (err %d)", err);
 		return err;
 	}
 #endif
