@@ -30,6 +30,8 @@ static nrf_edgeai_obsv_metric_t tm;
 static uint32_t tm_buf[OBSV_WORDS(NRF_EDGEAI_OBSV_TM_STORAGE_BYTES(OBSV_MAX_CLASSES))];
 static nrf_edgeai_obsv_metric_t mcd;
 static uint32_t mcd_buf[OBSV_WORDS(NRF_EDGEAI_OBSV_MCD_STORAGE_BYTES(OBSV_MAX_CLASSES))];
+static nrf_edgeai_obsv_metric_t elch;
+static uint32_t elch_buf[OBSV_WORDS(NRF_EDGEAI_OBSV_ELCH_STORAGE_BYTES(OBSV_MAX_CLASSES))];
 
 int model_obsv_init(const nrf_edgeai_obsv_model_info_t *info)
 {
@@ -68,6 +70,14 @@ int model_obsv_init(const nrf_edgeai_obsv_model_info_t *info)
 	err = nrf_edgeai_obsv_register(&ctx, &mcd, NULL);
 	if (err) {
 		LOG_ERR("Failed to register mcd metric (err %d)", err);
+		return err;
+	}
+
+	/* Default (universal) length profile: no custom bounds table. */
+	nrf_edgeai_obsv_metric_elch_create(&elch, elch_buf, info->num_classes, NULL);
+	err = nrf_edgeai_obsv_register(&ctx, &elch, NULL);
+	if (err) {
+		LOG_ERR("Failed to register elch metric (err %d)", err);
 		return err;
 	}
 
