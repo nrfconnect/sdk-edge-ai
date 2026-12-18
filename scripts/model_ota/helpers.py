@@ -8,6 +8,7 @@
 
 import contextlib
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -37,3 +38,13 @@ def atomic_write_if_changed(path: Path, data: str) -> None:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(temporary)
         raise
+
+
+def config_identifier(path: Path, name: str) -> str:
+    """Read a required identifier from a generated #define line."""
+    pattern = rf"^[ \t]*#[ \t]*define[ \t]+{re.escape(name)}[ \t]+"
+    pattern += r"([A-Za-z_][A-Za-z0-9_]*)[ \t]*$"
+    match = re.search(pattern, path.read_text(encoding="utf-8"), re.MULTILINE)
+    if match is None:
+        raise ValueError(f"{path}: expected '#define {name} <identifier>'")
+    return match.group(1)

@@ -16,13 +16,14 @@ set(MODEL_HEADER
     ${ZEPHYR_EDGE_AI_MODULE_DIR}/tests/axon/compiled_models/nrf_axon_model_okay_nordic_.h)
 get_filename_component(MODEL_HEADER_NAME ${MODEL_HEADER} NAME)
 set(MODEL_NAME okay_nordic_v1)
-set(WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/model_ota/okay_nordic)
+set(SLOT_TARGET okay_nordic)
+set(WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/model_ota/${SLOT_TARGET})
 file(MAKE_DIRECTORY ${WORK_DIR})
 
 # Model metadata, as the firmware build would generate it.
 model_ota_axon_add_probe(OUT_OBJ PROBE_OBJ WORK_DIR ${WORK_DIR} HEADER ${MODEL_HEADER})
 model_ota_axon_inspect(
-  TARGET okay_nordic
+  TARGET ${SLOT_TARGET}
   PROBE ${PROBE_OBJ}
   HEADER_NAME ${MODEL_HEADER_NAME}
   WORK_DIR ${WORK_DIR}
@@ -32,7 +33,7 @@ model_ota_axon_inspect(
 set(BINDINGS_LD ${CMAKE_CURRENT_SOURCE_DIR}/bindings.ld)
 
 model_ota_axon_add_image_header(
-  TARGET okay_nordic
+  TARGET ${SLOT_TARGET}
   WORK_DIR ${WORK_DIR}
   HEADER ${MODEL_HEADER}
   PARTITION_NODELABEL model_okay_nordic_storage
@@ -40,10 +41,11 @@ model_ota_axon_add_image_header(
   NAME ${MODEL_NAME}
 )
 model_ota_add_image(
-  TARGET okay_nordic
-  OBJ_LIB model_ota_axon_image_header_okay_nordic
+  TARGET ${SLOT_TARGET}
+  OBJ_LIB model_ota_axon_image_header_${SLOT_TARGET}
   PARTITION_NODELABEL model_okay_nordic_storage
   WORK_DIR ${WORK_DIR}
+  AXON_CONFIG_HEADER "${${SLOT_TARGET}_AXON_PRIVATE_HEADER}"
   LINK_SCRIPTS ${BINDINGS_LD}
 )
 
