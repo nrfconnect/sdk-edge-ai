@@ -7,6 +7,8 @@
 # Firmware model OTA context, for building model images out of tree:
 #   model_ota_context_add_slot()
 #   model_ota_export_context()
+#   model_ota_released_context()
+#   model_ota_block_app_build()
 
 include_guard(GLOBAL)
 
@@ -14,6 +16,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/common.cmake)
 
 set(MODEL_OTA_SLOT_CONTEXT_EXPORT ${MODEL_OTA_TOOLS_DIR}/export_slot_context.py)
 set(MODEL_OTA_CONTEXT_EXPORT ${MODEL_OTA_TOOLS_DIR}/export_model_ota_context.py)
+set(MODEL_OTA_CONTEXT_OUTPUT ${CMAKE_BINARY_DIR}/model_ota/model_ota_context.json)
 
 #
 # Export the context of one model slot and register it for model_ota_context.json.
@@ -95,13 +98,12 @@ function(model_ota_export_context)
     message(FATAL_ERROR "model_ota_export_context(): no slots registered")
   endif()
 
-  set(context ${CMAKE_CURRENT_BINARY_DIR}/model_ota/model_ota_context.json)
   set(zephyr_elf ${ZEPHYR_BINARY_DIR}/${KERNEL_ELF_NAME})
 
   set(export_cmd
     ${PYTHON_EXECUTABLE} ${MODEL_OTA_CONTEXT_EXPORT}
     --elf ${zephyr_elf}
-    --output ${context}
+    --output ${MODEL_OTA_CONTEXT_OUTPUT}
   )
   if(CONFIG_NRF_AXON)
     list(APPEND export_cmd
@@ -114,7 +116,7 @@ function(model_ota_export_context)
   endforeach()
 
   add_custom_command(
-    OUTPUT ${context}
+    OUTPUT ${MODEL_OTA_CONTEXT_OUTPUT}
     COMMAND ${export_cmd}
     DEPENDS ${zephyr_elf} ${slot_jsons}
             ${MODEL_OTA_CONTEXT_EXPORT} ${MODEL_OTA_TOOLS_DIR}/helpers.py
@@ -122,6 +124,43 @@ function(model_ota_export_context)
     COMMENT "Exporting model OTA firmware context"
     VERBATIM
   )
-  add_custom_target(model_ota_context ALL DEPENDS ${context})
+  add_custom_target(model_ota_context ALL DEPENDS ${MODEL_OTA_CONTEXT_OUTPUT})
   add_dependencies(model_ota_context zephyr_final)
+endfunction()
+
+#
+# Get the firmware context of a model-only build, MODEL_OTA_RELEASED_CONTEXT.
+#
+# Usage:
+#   model_ota_released_context(<var>)
+#
+# <var>  : Return variable for the path of MODEL_OTA_RELEASED_CONTEXT, empty when it is not set
+#
+function(model_ota_released_context OUT_VAR)
+  zephyr_get(MODEL_OTA_RELEASED_CONTEXT)
+  if(MODEL_OTA_RELEASED_CONTEXT AND NOT EXISTS "${MODEL_OTA_RELEASED_CONTEXT}")
+    message(FATAL_ERROR "MODEL_OTA_RELEASED_CONTEXT not found: ${MODEL_OTA_RELEASED_CONTEXT}")
+  endif()
+  set(${OUT_VAR} "${MODEL_OTA_RELEASED_CONTEXT}" PARENT_SCOPE)
+endfunction()
+
+#
+# Make the application build fail with a hint to build a model image target instead, for build
+# trees that only build model images.
+#
+# Usage:
+#   model_ota_block_app_build()
+#
+function(model_ota_block_app_build)
+  zephyr_check_no_arguments(model_ota_block_app_build ${ARGN})
+
+  add_custom_target(model_ota_app_build_blocked
+    COMMAND ${CMAKE_COMMAND} -E echo
+            "MODEL_OTA_RELEASED_CONTEXT is set: this build tree only produces model images;"
+            "build one with 'west build -d <build dir> --domain <app>"
+            "-t model_ota_signed_image_<slot>'"
+    COMMAND ${CMAKE_COMMAND} -E false
+    VERBATIM
+  )
+  add_dependencies(app model_ota_app_build_blocked)
 endfunction()

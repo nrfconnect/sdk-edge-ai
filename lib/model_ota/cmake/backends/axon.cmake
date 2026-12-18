@@ -14,6 +14,7 @@
 #   model_ota_axon_add_app_stub()
 #   model_ota_axon_add_binding_table()
 #   model_ota_axon_add_image_header()
+#   model_ota_axon_add_bindings()
 
 include_guard(GLOBAL)
 
@@ -37,6 +38,9 @@ set(MODEL_OTA_AXON_BINDINGS_LD ${CMAKE_BINARY_DIR}/model_ota/axon_bindings.ld)
 #
 # Adds the public header model_ota/slots/<id>.h to the Zephyr include path. The signed image is
 # model_ota/<id>/model_image.signed.{bin,hex} in the build directory.
+#
+# With MODEL_OTA_RELEASED_CONTEXT set (see model_ota_released_context()), the build is model-only:
+# the model image links against that shipped firmware and the application build is blocked.
 #
 # Usage:
 #   model_ota_axon_model(TARGET <id> HEADER <header> PARTITION_NODELABEL <label> VERSION <x.y.z>
@@ -98,6 +102,7 @@ function(model_ota_axon_model)
     ${inspect_args}
   )
 
+  # Firmware side. In a model-only build these are configured, but not built.
   model_ota_add_slot_library(
     TARGET ${AM_TARGET}
     SOURCE ${MODEL_OTA_AXON_SLOT_SRC}
@@ -155,38 +160,34 @@ function(model_ota_axon_model)
 endfunction()
 
 # Add the steps shared by all model_ota_axon_model() slots, after the last one: the binding table,
-# model_ota_context.json and, from it, the firmware bindings every model image links against.
+# model_ota_context.json and the firmware bindings. A model-only build adds only the bindings, from
+# MODEL_OTA_RELEASED_CONTEXT.
 function(model_ota_axon_finalize)
   zephyr_check_no_arguments(model_ota_axon_finalize ${ARGN})
 
-  get_property(slots GLOBAL PROPERTY model_ota_axon_model_slots)
+  model_ota_released_context(released_context)
+  if(released_context)
+    model_ota_axon_add_bindings(CONTEXT ${released_context})
+    model_ota_block_app_build()
+  else()
+    get_property(slots GLOBAL PROPERTY model_ota_axon_model_slots)
 
-  set(model_metadata)
-  set(metadata_targets)
-  foreach(slot ${slots})
-    list(APPEND model_metadata ${CMAKE_BINARY_DIR}/model_ota/${slot}/model_metadata.json)
-    list(APPEND metadata_targets model_ota_axon_metadata_${slot})
-  endforeach()
+    set(model_metadata)
+    set(metadata_targets)
+    foreach(slot ${slots})
+      list(APPEND model_metadata ${CMAKE_BINARY_DIR}/model_ota/${slot}/model_metadata.json)
+      list(APPEND metadata_targets model_ota_axon_metadata_${slot})
+    endforeach()
 
-  model_ota_axon_add_binding_table(
-    WORK_DIR ${CMAKE_BINARY_DIR}/model_ota
-    MODEL_METADATA ${model_metadata}
-    DEPENDS ${metadata_targets}
-  )
-  model_ota_export_context()
-
-  set(context ${CMAKE_BINARY_DIR}/model_ota/model_ota_context.json)
-  add_custom_command(
-    OUTPUT ${MODEL_OTA_AXON_BINDINGS_LD}
-    COMMAND ${PYTHON_EXECUTABLE} ${MODEL_OTA_AXON_ELF} provide
-            --context ${context}
-            --output ${MODEL_OTA_AXON_BINDINGS_LD}
-    DEPENDS ${context} ${MODEL_OTA_AXON_ELF}
-    COMMENT "Resolving Axon firmware bindings"
-    VERBATIM
-  )
-  add_custom_target(model_ota_axon_bindings DEPENDS ${MODEL_OTA_AXON_BINDINGS_LD})
-  add_dependencies(model_ota_axon_bindings model_ota_context)
+    model_ota_axon_add_binding_table(
+      WORK_DIR ${CMAKE_BINARY_DIR}/model_ota
+      MODEL_METADATA ${model_metadata}
+      DEPENDS ${metadata_targets}
+    )
+    model_ota_export_context()
+    model_ota_axon_add_bindings(CONTEXT ${MODEL_OTA_CONTEXT_OUTPUT})
+    add_dependencies(model_ota_axon_bindings model_ota_context)
+  endif()
 endfunction()
 
 #
@@ -415,4 +416,32 @@ function(model_ota_axon_add_image_header)
     MODEL_IMAGE_VERSION=${IH_VERSION}u
   )
   add_dependencies(${lib} zephyr_generated_headers model_ota_axon_metadata_${IH_TARGET})
+endfunction()
+
+#
+# Resolve the firmware bindings every model image links against as the linker script
+# MODEL_OTA_AXON_BINDINGS_LD, in the custom target model_ota_axon_bindings.
+#
+# Usage:
+#   model_ota_axon_add_bindings(CONTEXT <file>)
+#
+# CONTEXT <file>  : model_ota_context.json of the firmware the model images are built for
+#
+function(model_ota_axon_add_bindings)
+  set(oneValueArgs CONTEXT)
+  cmake_parse_arguments(FB "" "${oneValueArgs}" "" ${ARGN})
+
+  zephyr_check_no_arguments(model_ota_axon_add_bindings ${FB_UNPARSED_ARGUMENTS})
+  zephyr_check_arguments_required_all(model_ota_axon_add_bindings FB CONTEXT)
+
+  add_custom_command(
+    OUTPUT ${MODEL_OTA_AXON_BINDINGS_LD}
+    COMMAND ${PYTHON_EXECUTABLE} ${MODEL_OTA_AXON_ELF} provide
+            --context ${FB_CONTEXT}
+            --output ${MODEL_OTA_AXON_BINDINGS_LD}
+    DEPENDS ${FB_CONTEXT} ${MODEL_OTA_AXON_ELF}
+    COMMENT "Resolving Axon firmware bindings (${FB_CONTEXT})"
+    VERBATIM
+  )
+  add_custom_target(model_ota_axon_bindings DEPENDS ${MODEL_OTA_AXON_BINDINGS_LD})
 endfunction()

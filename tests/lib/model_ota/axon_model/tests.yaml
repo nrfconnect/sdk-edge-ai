@@ -4,12 +4,20 @@
 # SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
 #
 
+common:
+  sysbuild: true
+  tags: edgeai model_ota axon
+  platform_allow:
+    - nrf54lm20dk/nrf54lm20b/cpuapp
+  integration_platforms:
+    - nrf54lm20dk/nrf54lm20b/cpuapp
+
 tests:
   edgeai.model_ota.axon_model:
-    sysbuild: true
-    tags: edgeai model_ota axon
     harness: ztest
-    platform_allow:
-      - nrf54lm20dk/nrf54lm20b/cpuapp
-    integration_platforms:
-      - nrf54lm20dk/nrf54lm20b/cpuapp
+
+  edgeai.model_ota.axon_model.mcumgr_update:
+    tags: mcumgr
+    extra_args:
+      - EXTRA_CONF_FILE=mcumgr.conf
+    harness: pytest
