@@ -92,23 +92,18 @@ static void cpd_init(const void *p_cfg, void *priv)
 	cpd_clear(priv);
 }
 
-static void cpd_update(const float *p_probs, uint16_t n, void *priv)
+static void cpd_update(const float *p_probs, uint16_t n,
+		       const nrf_edgeai_obsv_probs_info_t *p_info, void *priv)
 {
 	_nrf_obsv_cpd_hdr_t *hdr = priv;
 	uint32_t *prob = cpd_counts(hdr);
+	const uint16_t cls = p_info->cls;
 
 	assert(n <= hdr->num_classes);
 
-	/* Probability distribution: bin every class's probability, and find argmax. */
-	uint16_t cls = 0;
-	float max_prob = p_probs[0];
-
+	/* Probability distribution: bin every class's probability. */
 	for (uint16_t i = 0; i < n; i++) {
 		prob[(size_t)i * hdr->bin_num + _dist_uniform_bin(hdr->bin_num, p_probs[i])]++;
-		if (p_probs[i] > max_prob) {
-			max_prob = p_probs[i];
-			cls = i;
-		}
 	}
 
 	/* Streak distribution: track the dominant-class run with flicker tolerance. */
@@ -165,6 +160,7 @@ static void cpd_snapshot(nrf_edgeai_obsv_metric_snapshot_t *out, void *priv)
 	out->version = METRIC_CLASS_PRED_DIST_VERSION;
 	out->num_rows = (uint16_t)(NRF_EDGEAI_OBSV_CPD_ROW_GROUPS * hdr->num_classes);
 	out->num_cols = hdr->bin_num;
+	out->counts_type = NRF_EDGEAI_OBSV_COUNTS_U32;
 	out->counts = cpd_counts(hdr);
 	out->config_rows = 1;
 	out->config_cols = NRF_EDGEAI_OBSV_CPD_CFG_COUNT;
@@ -192,11 +188,11 @@ void nrf_edgeai_obsv_metric_cpd_create(nrf_edgeai_obsv_metric_t *metric, void *b
 
 	*metric = (nrf_edgeai_obsv_metric_t){
 		.init = cpd_init,
-		.update = cpd_update,
+		.update_probs = cpd_update,
+		.update_features = NULL,
 		.clear = cpd_clear,
 		.finalize = NULL,
 		.snapshot = cpd_snapshot,
-		.source = NRF_EDGEAI_OBSV_SOURCE_PROBS,
 		.priv = buf,
 	};
 }

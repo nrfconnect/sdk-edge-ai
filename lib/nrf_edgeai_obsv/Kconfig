@@ -90,7 +90,7 @@ config NRF_EDGEAI_OBSV_METRIC_CLASS_PRED_DIST
 	  histogram of how many consecutive inferences the dominant class (argmax)
 	  stays the same, recorded when a streak ends. Merges the former probability
 	  distribution and class streak distribution metrics. Consumes the
-	  class-probability stream (NRF_EDGEAI_OBSV_SOURCE_PROBS).
+	  class-probability stream (nrf_edgeai_obsv_update_probs()).
 
 if NRF_EDGEAI_OBSV_METRIC_CLASS_PRED_DIST
 
@@ -125,6 +125,89 @@ config NRF_EDGEAI_OBSV_CLASS_PRED_DIST_STREAK_TOL
 
 endif # NRF_EDGEAI_OBSV_METRIC_CLASS_PRED_DIST
 
+config NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST
+	bool "Episode length-confidence histogram metric"
+	help
+	  Per class, a 2-D histogram of completed episodes of the dominant class
+	  (argmax): how long each episode lasted, in inferences, against the
+	  mean top-1 probability over the episode. An episode is a run of
+	  inferences with the same dominant class; by default any change ends
+	  it (see NRF_EDGEAI_OBSV_EPISODE_LC_HIST_TOL to bridge flicker). Each
+	  completed episode increments one cell of a
+	  (num_classes * CONF_BINS) x LEN_BINS matrix. 
+          Only the running episode is kept (class, length,
+	  probability sum), not the inference history. Consumes the
+	  class-probability stream (nrf_edgeai_obsv_update_probs()).
+
+if NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST
+
+config NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_BINS
+	int "Number of episode length bins"
+	default 8
+	range 2 16
+	help
+	  Number of bins on the episode length axis. The last bin is open-ended:
+	  it takes its lower bound and every longer episode.
+
+config NRF_EDGEAI_OBSV_EPISODE_LC_HIST_CONF_BINS
+	int "Number of mean confidence bins"
+	default 10
+	range 2 16
+	help
+	  Number of uniform bins on the mean confidence axis, over [0, 1]: bin k
+	  holds [k/CONF_BINS, (k+1)/CONF_BINS], and a mean of exactly 1 lands in
+	  the last bin. The confidence is the model's top-1 probability.
+
+config NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE
+	int "Episode length bin profile (0 linear, 1 universal, 2 octave, 3 custom)"
+	default 1
+	range 0 3
+	help
+	  How episode lengths, in inferences, map to the LEN_BINS bins. Lower
+	  bounds for 8 bins:
+	    0 linear:    1, 2, 3, 4, 5, 6, 7, 8+
+	    1 universal: 1, 2, 3, 4, 6, 8, 12, 16+ (exact up to 3, two bins
+	                 per octave up to 15, then one bin per two octaves:
+	                 more bins add 64, 256, 1024, ...)
+	    2 octave:    1, 2, 4, 8, 16, 32, 64, 128+ (one bin per power of two)
+	    3 custom:    the application passes LEN_BINS lower bounds to
+	                 nrf_edgeai_obsv_metric_elch_create(), starting at 1
+	                 and strictly increasing. The other profiles take NULL.
+	  Linear resolves short episodes best, octave covers the widest range,
+	  universal is the compromise between the two.
+
+config NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LINEAR_TOP_BIN
+	int "Linear profile: episode length covered by the length bins"
+	depends on NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE = 0
+	default 0
+	range 0 65535
+	help
+	  Stretches the linear profile so that LEN_BINS bins cover episodes up
+	  to this many inferences. Every bin is then
+	  WIDTH = ceil(LINEAR_TOP_BIN / LEN_BINS) inferences wide, and the lower
+	  bounds are 1, 1 + WIDTH, 1 + 2 * WIDTH, ... The last bin is still
+	  open-ended. For example, 10 bins and 30 give 1, 4, 7, ..., 28+ (every
+	  bin +3). When the value is not a multiple of LEN_BINS, the bins cover
+	  slightly more than requested (10 bins and 25 also give width 3).
+	  0, or any value up to LEN_BINS, means one inference per bin.
+
+config NRF_EDGEAI_OBSV_EPISODE_LC_HIST_TOL
+	int "Episode flicker tolerance (consecutive mismatched frames bridged)"
+	default 0
+	range 0 255
+	help
+	  How many consecutive inferences whose dominant class differs from the
+	  running episode's class are bridged without ending the episode.
+	  Bridged frames count neither into the episode's length nor into its
+	  mean confidence. When one more mismatch arrives, the episode ends, and
+	  the trailing bridged frames of the class that broke it count toward
+	  that class's new episode. The rule is the one of the streak rows of
+	  the class predictions distribution, so with equal tolerances both
+	  count the same episodes. 0 means any change of the dominant class ends
+	  the episode.
+
+endif # NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST
+
 config NRF_EDGEAI_OBSV_METRIC_MEL_ENERGY_DESC
 	bool "Mel energy descriptor metric"
 	select NRF_EDGEAI_OBSV_DIST_BINNING
@@ -133,7 +216,7 @@ config NRF_EDGEAI_OBSV_METRIC_MEL_ENERGY_DESC
 	  max energy, dynamic range, floor-bin ratio), each accumulated into a
 	  [0, 1] histogram. Feature values are normalized into [0, 1] against a
 	  configured percentile range [p01, p99] (see SCALE_P01/P99_MILLI below).
-	  Consumes the input-feature stream (NRF_EDGEAI_OBSV_SOURCE_FEATURES).
+	  Consumes the input-feature stream (nrf_edgeai_obsv_update_features()).
 
 if NRF_EDGEAI_OBSV_METRIC_MEL_ENERGY_DESC
 
@@ -184,7 +267,7 @@ config NRF_EDGEAI_OBSV_METRIC_MEL_SPECTRAL_DESC
 	  flatness, contrast), each accumulated into a [0, 1] histogram. All rows
 	  are scale-invariant (they divide by total energy or mean), so no
 	  amplitude calibration is needed. Uses logf/expf/sqrtf (libm). Consumes
-	  the input-feature stream (NRF_EDGEAI_OBSV_SOURCE_FEATURES).
+	  the input-feature stream (nrf_edgeai_obsv_update_features()).
 
 if NRF_EDGEAI_OBSV_METRIC_MEL_SPECTRAL_DESC
 
@@ -196,5 +279,29 @@ config NRF_EDGEAI_OBSV_MEL_SPECTRAL_DESC_BIN_NUM
 	  Number of bins in each descriptor histogram row.
 
 endif # NRF_EDGEAI_OBSV_METRIC_MEL_SPECTRAL_DESC
+
+config NRF_EDGEAI_OBSV_METRIC_FEATURES_RANGE_HEALTH
+	bool "Features range health metric"
+	help
+	  Compares every input-feature value with the range the model was trained
+	  on (the model's feature scaling tables, min and max) and accumulates two
+	  histograms: row 0 where the values sit inside the range (0 = training
+	  minimum, 1 = training maximum), row 1 how many features of a frame are
+	  outside the range. Shows data drift of the input (offset, gain) directly,
+	  before it reaches the model's output. The scales are passed to
+	  nrf_edgeai_obsv_metric_frh_create(). Consumes the input-feature stream
+	  (nrf_edgeai_obsv_update_features()).
+
+if NRF_EDGEAI_OBSV_METRIC_FEATURES_RANGE_HEALTH
+
+config NRF_EDGEAI_OBSV_FEATURES_RANGE_HEALTH_BIN_NUM
+	int "Number of histogram bins per row"
+	default 8
+	range 2 16
+	help
+	  Number of bins in each of the two rows: position inside the range, and
+	  count of features out of range (the last bin takes that many or more).
+
+endif # NRF_EDGEAI_OBSV_METRIC_FEATURES_RANGE_HEALTH
 
 endif # NRF_EDGEAI_OBSV

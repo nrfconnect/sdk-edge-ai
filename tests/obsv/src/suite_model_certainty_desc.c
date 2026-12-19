@@ -60,6 +60,8 @@ static bool mcd_capture_cb(const nrf_edgeai_obsv_metric_snapshot_t *snap, void *
 	size_t n = (size_t)snap->num_rows * snap->num_cols;
 
 	zassert_true(n <= ARRAY_SIZE(cap->m), "snapshot too large for capture buffer: %zu", n);
+	zassert_equal(snap->counts_type, NRF_EDGEAI_OBSV_COUNTS_U32, "unexpected counts_type %d",
+		      snap->counts_type);
 	memcpy(cap->m, snap->counts, n * sizeof(cap->m[0]));
 
 	return true;

@@ -69,4 +69,15 @@ struct test_snapshots {
  */
 bool test_capture_cb(const nrf_edgeai_obsv_metric_snapshot_t *snap, void *user);
 
+#if defined(CONFIG_NRF_EDGEAI_OBSV_METRIC_EPISODE_LC_HIST)
+#if CONFIG_NRF_EDGEAI_OBSV_EPISODE_LC_HIST_LEN_PROFILE == NRF_EDGEAI_OBSV_ELCH_LEN_PROFILE_CUSTOM
+/** @brief Length bounds the suites pass for the custom profile (defined in capture.c). */
+extern const uint32_t test_elch_len_bounds[NRF_EDGEAI_OBSV_ELCH_LEN_BINS];
+#define TEST_ELCH_LEN_BOUNDS test_elch_len_bounds
+#else
+/** @brief The standard profiles compute their bounds and take no table. */
+#define TEST_ELCH_LEN_BOUNDS NULL
+#endif
+#endif
+
 #endif /* TEST_OBSV_COMMON_H */
