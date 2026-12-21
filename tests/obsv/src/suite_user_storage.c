@@ -105,8 +105,8 @@ ZTEST(obsv_user_storage, test_tm_create_clear_resets_counters)
 
 ZTEST(obsv_user_storage, test_cpd_create_registers_and_snapshots)
 {
-	static uint32_t pd_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(US_NUM_CLASSES) /
-			       sizeof(uint32_t)];
+	static uint32_t
+		pd_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(US_NUM_CLASSES) / sizeof(uint32_t)];
 	nrf_edgeai_obsv_metric_t pd;
 
 	nrf_edgeai_obsv_metric_cpd_create(&pd, pd_buf, US_NUM_CLASSES);

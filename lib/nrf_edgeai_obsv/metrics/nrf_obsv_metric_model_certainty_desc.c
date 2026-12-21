@@ -47,12 +47,12 @@
  * (hdr + 1) steps past the header to the first counter.
  */
 
-#define MCD_ROW_ENTROPY	  0U
-#define MCD_ROW_MARGIN	  1U
+#define MCD_ROW_ENTROPY   0U
+#define MCD_ROW_MARGIN    1U
 #define MCD_ROW_STABILITY 2U
 
-#define MCD_STAB_SWITCHES	  0U
-#define MCD_STAB_COMPARISONS	  1U
+#define MCD_STAB_SWITCHES         0U
+#define MCD_STAB_COMPARISONS      1U
 #define MCD_STAB_MAJORITY_FRAMES  2U
 #define MCD_STAB_CONFIDENT_SWITCH 3U
 
@@ -109,27 +109,16 @@ static void mcd_init(const void *p_cfg, void *priv)
 	mcd_clear(priv);
 }
 
-static void mcd_update(const float *p_probs, uint16_t n, void *priv)
+static void mcd_update(const float *p_probs, uint16_t n, const nrf_edgeai_obsv_probs_info_t *p_info,
+		       void *priv)
 {
 	_nrf_obsv_mcd_hdr_t *hdr = priv;
 
 	assert(n <= hdr->num_classes);
 
-	/* Dominant class and the two largest probabilities, in one pass. */
-	uint16_t cls = 0;
-	float top1 = 0.0f;
-	float top2 = 0.0f;
-
-	for (uint16_t i = 0; i < n; i++) {
-		if (p_probs[i] > top1) {
-			top2 = top1;
-			top1 = p_probs[i];
-			cls = i;
-		} else if (p_probs[i] > top2) {
-			top2 = p_probs[i];
-		}
-	}
-
+	const uint16_t cls = p_info->cls;
+	const float top1 = p_info->top1;
+	const float top2 = p_info->top2;
 	float h_norm = mcd_normalized_entropy(p_probs, n);
 	float margin = top1 - top2;
 
@@ -164,6 +153,7 @@ static void mcd_snapshot(nrf_edgeai_obsv_metric_snapshot_t *out, void *priv)
 	out->version = METRIC_MODEL_CERTAINTY_DESC_VERSION;
 	out->num_rows = NRF_EDGEAI_OBSV_MCD_NUM_ROWS;
 	out->num_cols = hdr->bin_num;
+	out->counts_type = NRF_EDGEAI_OBSV_COUNTS_U32;
 	out->counts = mcd_counts(hdr);
 }
 
@@ -180,11 +170,11 @@ void nrf_edgeai_obsv_metric_mcd_create(nrf_edgeai_obsv_metric_t *metric, void *b
 
 	*metric = (nrf_edgeai_obsv_metric_t){
 		.init = mcd_init,
-		.update = mcd_update,
+		.update_probs = mcd_update,
+		.update_features = NULL,
 		.clear = mcd_clear,
 		.finalize = NULL,
 		.snapshot = mcd_snapshot,
-		.source = NRF_EDGEAI_OBSV_SOURCE_PROBS,
 		.priv = buf,
 	};
 }

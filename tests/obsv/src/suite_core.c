@@ -17,17 +17,16 @@ static const nrf_edgeai_obsv_model_info_t test_model = {
 /* Per-file metric instances — each test that needs a metric uses these.
  * Using distinct instances per test suite file means no cross-suite state.
  */
-static uint32_t core_pd_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(TEST_NUM_CLASSES) /
-			     sizeof(uint32_t)];
+static uint32_t core_pd_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(TEST_NUM_CLASSES) / sizeof(uint32_t)];
 static uint32_t core_tm_buf[NRF_EDGEAI_OBSV_TM_STORAGE_BYTES(TEST_NUM_CLASSES) /
 			     sizeof(uint32_t)];
 static nrf_edgeai_obsv_metric_t core_pd;
 static nrf_edgeai_obsv_metric_t core_tm;
 
-static uint32_t iso_pd_a_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(TEST_NUM_CLASSES) /
-			      sizeof(uint32_t)];
-static uint32_t iso_pd_b_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(TEST_NUM_CLASSES) /
-			      sizeof(uint32_t)];
+static uint32_t
+	iso_pd_a_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(TEST_NUM_CLASSES) / sizeof(uint32_t)];
+static uint32_t
+	iso_pd_b_buf[NRF_EDGEAI_OBSV_CPD_STORAGE_BYTES(TEST_NUM_CLASSES) / sizeof(uint32_t)];
 static nrf_edgeai_obsv_metric_t iso_pd_a;
 static nrf_edgeai_obsv_metric_t iso_pd_b;
 

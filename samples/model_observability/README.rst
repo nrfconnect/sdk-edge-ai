@@ -99,6 +99,8 @@ The sample collects the following output metrics from each probability vector:
      - How often the predicted class changes from one class to another.
    * - :ref:`Model certainty descriptor <nrf_edgeai_obsv_metrics_built_in_certainty>`
      - How confident the model is in its predictions.
+   * - :ref:`Episode length-confidence histogram <nrf_edgeai_obsv_metrics_built_in_episode_lc_hist>`
+     - How long each activity lasts before the prediction changes, and how confident the model is during it.
 
 The observability code is located in the :file:`src/model_obsv.c` file.
 It creates the observability context, registers the metrics and binds the Memfault transport.

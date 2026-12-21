@@ -157,6 +157,7 @@ static void med_snapshot(nrf_edgeai_obsv_metric_snapshot_t *out, void *priv)
 	out->version = METRIC_MEL_ENERGY_DESC_VERSION;
 	out->num_rows = NRF_EDGEAI_OBSV_MED_NUM_ROWS;
 	out->num_cols = hdr->bin_num;
+	out->counts_type = NRF_EDGEAI_OBSV_COUNTS_U32;
 	out->counts = med_counts(hdr);
 	out->config_rows = 1;
 	out->config_cols = NRF_EDGEAI_OBSV_MED_CFG_COUNT;
@@ -180,11 +181,11 @@ void nrf_edgeai_obsv_metric_med_create(nrf_edgeai_obsv_metric_t *metric, void *b
 
 	*metric = (nrf_edgeai_obsv_metric_t){
 		.init = med_init,
-		.update = med_update,
+		.update_probs = NULL,
+		.update_features = med_update,
 		.clear = med_clear,
 		.finalize = NULL,
 		.snapshot = med_snapshot,
-		.source = NRF_EDGEAI_OBSV_SOURCE_FEATURES,
 		.priv = buf,
 	};
 }

@@ -19,14 +19,14 @@
 #define MSD_EPS 1e-6f
 
 /* Row indices in the descriptor snapshot (num_rows == NRF_EDGEAI_OBSV_MSD_NUM_ROWS). */
-#define MSD_ROW_LOW_RATIO     0U
-#define MSD_ROW_MID_RATIO     1U
-#define MSD_ROW_HIGH_RATIO    2U
-#define MSD_ROW_CENTROID      3U
-#define MSD_ROW_SPREAD        4U
-#define MSD_ROW_ENTROPY       5U
-#define MSD_ROW_FLATNESS      6U
-#define MSD_ROW_CONTRAST      7U
+#define MSD_ROW_LOW_RATIO  0U
+#define MSD_ROW_MID_RATIO  1U
+#define MSD_ROW_HIGH_RATIO 2U
+#define MSD_ROW_CENTROID   3U
+#define MSD_ROW_SPREAD     4U
+#define MSD_ROW_ENTROPY    5U
+#define MSD_ROW_FLATNESS   6U
+#define MSD_ROW_CONTRAST   7U
 
 /*
  * Mel Spectral Descriptor folds per-frame spectral-shape statistics of the mel
@@ -67,8 +67,7 @@ static void msd_clear(void *priv)
 {
 	const _nrf_obsv_msd_hdr_t *hdr = priv;
 
-	memset(msd_counts(hdr), 0,
-	       sizeof(uint32_t) * NRF_EDGEAI_OBSV_MSD_NUM_ROWS * hdr->bin_num);
+	memset(msd_counts(hdr), 0, sizeof(uint32_t) * NRF_EDGEAI_OBSV_MSD_NUM_ROWS * hdr->bin_num);
 }
 
 static void msd_init(const void *p_cfg, void *priv)
@@ -180,6 +179,7 @@ static void msd_snapshot(nrf_edgeai_obsv_metric_snapshot_t *out, void *priv)
 	out->version = METRIC_MEL_SPECTRAL_DESC_VERSION;
 	out->num_rows = NRF_EDGEAI_OBSV_MSD_NUM_ROWS;
 	out->num_cols = hdr->bin_num;
+	out->counts_type = NRF_EDGEAI_OBSV_COUNTS_U32;
 	out->counts = msd_counts(hdr);
 }
 
@@ -194,12 +194,12 @@ void nrf_edgeai_obsv_metric_msd_create(nrf_edgeai_obsv_metric_t *metric, void *b
 	hdr->bin_num = (uint8_t)CONFIG_NRF_EDGEAI_OBSV_MEL_SPECTRAL_DESC_BIN_NUM;
 
 	*metric = (nrf_edgeai_obsv_metric_t){
-		.init     = msd_init,
-		.update   = msd_update,
-		.clear    = msd_clear,
+		.init = msd_init,
+		.update_probs = NULL,
+		.update_features = msd_update,
+		.clear = msd_clear,
 		.finalize = NULL,
 		.snapshot = msd_snapshot,
-		.source   = NRF_EDGEAI_OBSV_SOURCE_FEATURES,
-		.priv     = buf,
+		.priv = buf,
 	};
 }

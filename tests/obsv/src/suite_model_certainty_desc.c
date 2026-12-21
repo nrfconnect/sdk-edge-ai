@@ -29,7 +29,7 @@ BUILD_ASSERT(TEST_NUM_CLASSES == 4, "mcd suite assumes 4 classes");
 #endif
 
 /* Columns of the stability row. */
-#define STAB_SWITCHES	      0U
+#define STAB_SWITCHES         0U
 #define STAB_COMPARISONS      1U
 #define STAB_MAJORITY_FRAMES  2U
 #define STAB_CONFIDENT_SWITCH 3U
@@ -60,6 +60,8 @@ static bool mcd_capture_cb(const nrf_edgeai_obsv_metric_snapshot_t *snap, void *
 	size_t n = (size_t)snap->num_rows * snap->num_cols;
 
 	zassert_true(n <= ARRAY_SIZE(cap->m), "snapshot too large for capture buffer: %zu", n);
+	zassert_equal(snap->counts_type, NRF_EDGEAI_OBSV_COUNTS_U32, "unexpected counts_type %d",
+		      snap->counts_type);
 	memcpy(cap->m, snap->counts, n * sizeof(cap->m[0]));
 
 	return true;
@@ -194,8 +196,7 @@ ZTEST(obsv_mcd, test_entropy_mid_lands_in_middle_bin)
 	struct mcd_capture cap = capture();
 
 	zassert_equal(cell(&cap, ROW_ENTROPY, EXPECTED_ENTROPY_MID_BIN), 1,
-		      "normalized entropy ~0.68 must land in bin %u",
-		      EXPECTED_ENTROPY_MID_BIN);
+		      "normalized entropy ~0.68 must land in bin %u", EXPECTED_ENTROPY_MID_BIN);
 	zassert_equal(row_total(&cap, ROW_ENTROPY), 1);
 }
 
