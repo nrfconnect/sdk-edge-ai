@@ -29,8 +29,8 @@ MODEL_OTA_AXON_LOAD_DECL(MODEL_OTA_SLOT_TARGET)
 	static const struct model_image_axon_expect expect = {
 		.contract_hash = MODEL_OTA_AXON_CONTRACT_HASH,
 		.persistent_vars_cap = MODEL_OTA_AXON_PERSISTENT_VARS_CAP,
-		.packed_output_cap = MODEL_OTA_AXON_PACKED_OUTPUT_BYTES,
-		.input_vector_cap = MODEL_OTA_AXON_INPUT_VECTOR_CAP,
+		.packed_output_bytes = MODEL_OTA_AXON_PACKED_OUTPUT_BYTES,
+		.input_vector_cnt = MODEL_OTA_AXON_INPUT_VECTOR_CNT,
 	};
 	enum model_image_result rc;
 

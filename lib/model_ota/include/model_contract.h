@@ -16,9 +16,7 @@
  * FNV-1a over u32 chunks.
  *
  * Only values that must be equal on both sides belong in the hash, such as struct layouts and
- * the partition base. Capacities, where a model image may require less than the firmware
- * provides, are carried in @ref model_image_header and checked by inequality when the model
- * image is loaded, so a model that still fits does not turn into a contract mismatch.
+ * the partition base. Capacities are carried in the model image and checked when it is loaded.
  */
 
 #include <stdint.h>
