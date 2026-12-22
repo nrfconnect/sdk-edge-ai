@@ -65,8 +65,8 @@ function(model_ota_axon_model)
   zephyr_check_arguments_required_all(model_ota_axon_model AM
                                       TARGET HEADER PARTITION_NODELABEL VERSION)
 
-  if(NOT CONFIG_BOOTLOADER_MCUBOOT)
-    message(FATAL_ERROR "model_ota_axon_model(${AM_TARGET}): requires CONFIG_BOOTLOADER_MCUBOOT")
+  if(NOT CONFIG_MODEL_OTA_AXON)
+    message(FATAL_ERROR "model_ota_axon_model(${AM_TARGET}): requires CONFIG_MODEL_OTA_AXON.")
   endif()
   if(NOT EXISTS ${AM_HEADER})
     message(FATAL_ERROR "model_ota_axon_model(${AM_TARGET}): HEADER not found: ${AM_HEADER}")

@@ -124,11 +124,6 @@ function(model_ota_sign_image)
   if(NOT DEFINED IMGTOOL)
     message(FATAL_ERROR "model_ota_sign_image(${SI_TARGET}): imgtool not found")
   endif()
-  if(CONFIG_MCUBOOT_HARDWARE_DOWNGRADE_PREVENTION)
-    message(FATAL_ERROR "model_ota_sign_image(${SI_TARGET}): MCUboot hardware downgrade "
-                        "prevention is not supported for model images")
-  endif()
-
   # Same key resolution as the application image signing in nrf/cmake/sysbuild/image_signing.cmake.
   set(keyfile "${CONFIG_MCUBOOT_SIGNATURE_KEY_FILE}")
   string(CONFIGURE "${keyfile}" keyfile)

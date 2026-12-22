@@ -87,18 +87,12 @@ MODEL_OTA_IMAGE_INDEX_ASSERT(MODEL_OTA_PARTITION_NODE, STRINGIFY(MODEL_OTA_PARTI
 
 static inline bool model_ota_slot_guard_acquire(void)
 {
-#if defined(CONFIG_MODEL_OTA_GUARD)
 	return model_ota_guard_acquire() == 0;
-#else
-	return true;
-#endif
 }
 
 static inline void model_ota_slot_guard_release(void)
 {
-#if defined(CONFIG_MODEL_OTA_GUARD)
 	model_ota_guard_release();
-#endif
 }
 
 #endif /* MODEL_OTA_MODEL_OTA_SLOT_H_ */

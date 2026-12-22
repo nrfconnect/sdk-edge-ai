@@ -57,9 +57,7 @@ static void reset_guard(void *f)
 {
 	ARG_UNUSED(f);
 
-#if defined(CONFIG_MODEL_OTA_GUARD)
 	model_ota_guard_tests_reset();
-#endif
 }
 
 ZTEST_SUITE(model_ota_slot_library, NULL, NULL, reset_fakes, reset_guard, NULL);
@@ -141,7 +139,6 @@ ZTEST(model_ota_slot_library, test_load_null_out_model)
 	zassert_equal(model_image_load_axon_fake.call_count, 0);
 }
 
-#if defined(CONFIG_MODEL_OTA_GUARD)
 /** @brief A slot loader does not read its partition once a model update started. */
 ZTEST(model_ota_slot_library, test_load_blocked_by_update)
 {
@@ -186,4 +183,3 @@ ZTEST(model_ota_slot_library, test_load_null_out_model_leaves_guard)
 
 	zassert_ok(model_ota_guard_begin_update());
 }
-#endif /* CONFIG_MODEL_OTA_GUARD */
