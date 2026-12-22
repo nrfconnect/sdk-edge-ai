@@ -93,10 +93,10 @@ enum model_image_result model_image_load_axon(const uint8_t *image_addr, size_t 
 		return MODEL_IMAGE_ERR_PERSISTENT_VARS_TOO_MANY;
 	}
 
-	if (hdr->axon.packed_output_bytes > expect->packed_output_cap) {
-		LOG_ERR("Model needs %u packed-output bytes, firmware provides %u",
-			hdr->axon.packed_output_bytes, expect->packed_output_cap);
-		return MODEL_IMAGE_ERR_PACKED_OUTPUT_TOO_LARGE;
+	if (hdr->axon.packed_output_bytes != expect->packed_output_bytes) {
+		LOG_ERR("Model packs %u output bytes, firmware expects %u",
+			hdr->axon.packed_output_bytes, expect->packed_output_bytes);
+		return MODEL_IMAGE_ERR_PACKED_OUTPUT_MISMATCH;
 	}
 
 	rc = verify_binding(hdr);
@@ -115,9 +115,9 @@ enum model_image_result model_image_load_axon(const uint8_t *image_addr, size_t 
 		return MODEL_IMAGE_ERR_AXON_VALIDATE;
 	}
 
-	if (model->input_cnt < 0 || (uint32_t)model->input_cnt > expect->input_vector_cap) {
-		LOG_ERR("Model needs %d input vectors, firmware provides %u", model->input_cnt,
-			expect->input_vector_cap);
+	if (model->input_cnt < 0 || (uint32_t)model->input_cnt != expect->input_vector_cnt) {
+		LOG_ERR("Model has %d input vectors, firmware expects %u", model->input_cnt,
+			expect->input_vector_cnt);
 		return MODEL_IMAGE_ERR_AXON_VALIDATE;
 	}
 

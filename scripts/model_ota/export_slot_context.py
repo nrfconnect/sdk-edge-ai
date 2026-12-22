@@ -34,8 +34,8 @@ CONTRACT_HASH_SYMBOL = "model_ota_contract_hash"
 MODEL_METADATA_FIELDS = (
     "keep_symbols",
     "persistent_vars_cap",
-    "packed_output_cap",
-    "input_vector_cap",
+    "packed_output_bytes",
+    "input_vector_cnt",
 )
 
 

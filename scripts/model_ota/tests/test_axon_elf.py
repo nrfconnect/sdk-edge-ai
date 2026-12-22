@@ -357,7 +357,7 @@ class TestRenderPrivateHeader:
             "#define MODEL_OTA_AXON_PERSISTENT_VARS_SYM axon_model_demo_persistent_vars",
             "#define MODEL_OTA_AXON_PACKED_OUTPUT_BYTES 20",
             "#define MODEL_OTA_AXON_PACKED_OUTPUT_ALLOC 0",
-            "#define MODEL_OTA_AXON_INPUT_VECTOR_CAP 2",
+            "#define MODEL_OTA_AXON_INPUT_VECTOR_CNT 2",
             "#define MODEL_OTA_AXON_INPUT_VECTOR_LIST_SYM demo_input_vector_list",
             "#define MODEL_OTA_AXON_KEEP_SYMBOL_COUNT 4",
             f"#define MODEL_OTA_AXON_SYM_HASH_driver_call 0x{symbol_name_hash('driver_call'):08X}u",
@@ -434,8 +434,8 @@ class TestModelMetadata:
             "target": "door bell-v2",
             "keep_symbols": list(FULL_METADATA.keep_symbols),
             "persistent_vars_cap": 8,
-            "packed_output_cap": 20,
-            "input_vector_cap": 2,
+            "packed_output_bytes": 20,
+            "input_vector_cnt": 2,
         }
 
     def test_load_keep_symbols(self, tmp_path: Path) -> None:

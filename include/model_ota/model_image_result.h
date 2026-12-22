@@ -38,8 +38,8 @@ enum model_image_result {
 	MODEL_IMAGE_ERR_CONTRACT_MISMATCH = -6,
 	/** The model needs more persistent vars than the firmware provides. */
 	MODEL_IMAGE_ERR_PERSISTENT_VARS_TOO_MANY = -7,
-	/** The model needs a larger packed-output buffer than the firmware provides. */
-	MODEL_IMAGE_ERR_PACKED_OUTPUT_TOO_LARGE = -8,
+	/** The model packed-output size differs from the one the firmware expects. */
+	MODEL_IMAGE_ERR_PACKED_OUTPUT_MISMATCH = -8,
 	/** The image was linked against firmware symbols the firmware does not provide. */
 	MODEL_IMAGE_ERR_BINDING_MISMATCH = -9,
 	/** The Axon model is missing or failed validation. */

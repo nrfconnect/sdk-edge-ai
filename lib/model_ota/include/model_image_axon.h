@@ -31,10 +31,10 @@ struct model_image_axon_expect {
 	uint32_t contract_hash;
 	/** Persistent-vars buffer capacity, in int32_t elements. */
 	uint32_t persistent_vars_cap;
-	/** Packed-output buffer capacity, in bytes. */
-	uint32_t packed_output_cap;
-	/** Input vector list capacity, in entries. */
-	uint32_t input_vector_cap;
+	/** Packed-output size, in bytes. */
+	uint32_t packed_output_bytes;
+	/** Input vector count. */
+	uint32_t input_vector_cnt;
 };
 
 /**

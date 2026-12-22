@@ -18,8 +18,8 @@ CONTRACT_HASH = 0xF4743AD3
 METADATA = {
     "keep_symbols": ["demo_input_vector_list", "nrf_axon_interlayer_buffer"],
     "persistent_vars_cap": 8,
-    "packed_output_cap": 20,
-    "input_vector_cap": 2,
+    "packed_output_bytes": 20,
+    "input_vector_cnt": 2,
 }
 
 

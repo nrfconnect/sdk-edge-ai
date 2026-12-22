@@ -93,8 +93,8 @@ ZTEST(model_ota_slot_library, test_load_passes_slot_expectations)
 	zassert_not_null(expect);
 	zassert_equal(expect->contract_hash, MODEL_OTA_CONTRACT_HASH_AXON(FIRST_ADDR));
 	zassert_equal(expect->persistent_vars_cap, MODEL_OTA_AXON_PERSISTENT_VARS_CAP);
-	zassert_equal(expect->packed_output_cap, MODEL_OTA_AXON_PACKED_OUTPUT_BYTES);
-	zassert_equal(expect->input_vector_cap, MODEL_OTA_AXON_INPUT_VECTOR_CAP);
+	zassert_equal(expect->packed_output_bytes, MODEL_OTA_AXON_PACKED_OUTPUT_BYTES);
+	zassert_equal(expect->input_vector_cnt, MODEL_OTA_AXON_INPUT_VECTOR_CNT);
 }
 
 /** @brief Each slot loader is built with its own partition. */

@@ -13,8 +13,8 @@
 
 #define CONTRACT_HASH       0x1234abcdu
 #define PERSISTENT_VARS_CAP 64u
-#define PACKED_OUTPUT_CAP   128u
-#define INPUT_VECTOR_CAP    2u
+#define PACKED_OUTPUT_BYTES 128u
+#define INPUT_VECTOR_CNT    2u
 #define HASH_A              0x11111111u
 #define HASH_B              0x22222222u
 
@@ -40,7 +40,7 @@ struct axon_image {
 	char name[12];
 	struct model_image_binding_entry binding[2];
 	nrf_axon_nn_compiled_model_s model;
-	const int8_t *input_vectors[INPUT_VECTOR_CAP];
+	const int8_t *input_vectors[INPUT_VECTOR_CNT];
 };
 
 struct model_image_axon_fixture {
@@ -65,7 +65,7 @@ static void axon_before(void *f)
 	strcpy(image->name, "test_model");
 	memcpy(image->binding, model_ota_axon_binding_table, sizeof(image->binding));
 	image->model.input_vector_list = image->input_vectors;
-	image->model.input_cnt = INPUT_VECTOR_CAP;
+	image->model.input_cnt = INPUT_VECTOR_CNT;
 
 	image->hdr = (struct model_image_header){
 		.magic = MODEL_IMAGE_MAGIC,
@@ -77,7 +77,7 @@ static void axon_before(void *f)
 		.name = image->name,
 		.axon = {
 			.model = &image->model,
-			.packed_output_bytes = PACKED_OUTPUT_CAP,
+			.packed_output_bytes = PACKED_OUTPUT_BYTES,
 			.persistent_vars_required = PERSISTENT_VARS_CAP,
 			.binding = image->binding,
 			.binding_count = ARRAY_SIZE(image->binding),
@@ -87,8 +87,8 @@ static void axon_before(void *f)
 	fixture->expect = (struct model_image_axon_expect){
 		.contract_hash = CONTRACT_HASH,
 		.persistent_vars_cap = PERSISTENT_VARS_CAP,
-		.packed_output_cap = PACKED_OUTPUT_CAP,
-		.input_vector_cap = INPUT_VECTOR_CAP,
+		.packed_output_bytes = PACKED_OUTPUT_BYTES,
+		.input_vector_cnt = INPUT_VECTOR_CNT,
 	};
 
 	/* Stale output, so tests see whether a load overwrites it. */
@@ -182,16 +182,28 @@ ZTEST_F(model_image_axon, test_persistent_vars_over_cap)
 	zassert_equal(rc, MODEL_IMAGE_ERR_PERSISTENT_VARS_TOO_MANY);
 }
 
-/** @brief A model needing a larger packed-output buffer than the slot provides is rejected. */
-ZTEST_F(model_image_axon, test_packed_output_over_cap)
+/** @brief A model packing more output bytes than the slot expects is rejected. */
+ZTEST_F(model_image_axon, test_packed_output_larger)
 {
 	enum model_image_result rc;
 
-	fixture->image.hdr.axon.packed_output_bytes = PACKED_OUTPUT_CAP + 1;
+	fixture->image.hdr.axon.packed_output_bytes = PACKED_OUTPUT_BYTES + 1;
 
 	rc = load(fixture);
 
-	zassert_equal(rc, MODEL_IMAGE_ERR_PACKED_OUTPUT_TOO_LARGE);
+	zassert_equal(rc, MODEL_IMAGE_ERR_PACKED_OUTPUT_MISMATCH);
+}
+
+/** @brief A model packing fewer output bytes than the slot expects is rejected. */
+ZTEST_F(model_image_axon, test_packed_output_smaller)
+{
+	enum model_image_result rc;
+
+	fixture->image.hdr.axon.packed_output_bytes = PACKED_OUTPUT_BYTES - 1;
+
+	rc = load(fixture);
+
+	zassert_equal(rc, MODEL_IMAGE_ERR_PACKED_OUTPUT_MISMATCH);
 }
 
 /** @brief A binding count without a binding table is rejected. */
@@ -256,12 +268,24 @@ ZTEST_F(model_image_axon, test_axon_validate_failure)
 	zassert_equal(nrf_axon_nn_model_validate_fake.call_count, 1);
 }
 
-/** @brief A model with more inputs than the slot provides is rejected. */
-ZTEST_F(model_image_axon, test_input_count_over_cap)
+/** @brief A model with more inputs than the slot expects is rejected. */
+ZTEST_F(model_image_axon, test_input_count_larger)
 {
 	enum model_image_result rc;
 
-	fixture->image.model.input_cnt = INPUT_VECTOR_CAP + 1;
+	fixture->image.model.input_cnt = INPUT_VECTOR_CNT + 1;
+
+	rc = load(fixture);
+
+	zassert_equal(rc, MODEL_IMAGE_ERR_AXON_VALIDATE);
+}
+
+/** @brief A model with fewer inputs than the slot expects is rejected. */
+ZTEST_F(model_image_axon, test_input_count_smaller)
+{
+	enum model_image_result rc;
+
+	fixture->image.model.input_cnt = INPUT_VECTOR_CNT - 1;
 
 	rc = load(fixture);
 
