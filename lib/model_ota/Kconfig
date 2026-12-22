@@ -6,7 +6,6 @@
 
 menuconfig MODEL_OTA
 	bool "Model OTA [EXPERIMENTAL]"
-	depends on !MCUBOOT_HARDWARE_DOWNGRADE_PREVENTION
 	select EXPERIMENTAL
 	help
 	  Load models from model images placed in a memory-mapped model partition, so a model can be
@@ -14,53 +13,66 @@ menuconfig MODEL_OTA
 
 if MODEL_OTA
 
-config MODEL_OTA_AXON
-	bool "Axon model images"
-	default y
-	depends on NRF_AXON
-	help
-	  Load compiled Axon models from model images.
-
 config MODEL_OTA_GUARD
 	bool
+	default y
 	help
-	  Device-wide reader guard around model access. The model slot loaders hold it while they
-	  read a model partition, and applications hold it around inference with
-	  model_ota_guard_acquire() and model_ota_guard_release(). A model update blocks new
-	  readers and waits for the active ones to finish before it writes the model partition.
-
-if MODEL_OTA_GUARD
-
-config MODEL_OTA_GUARD_DRAIN_TIMEOUT_MS
-	int "Timeout to wait for model access before rejecting a model update (ms)"
-	default 200
-	range 100 30000
-	help
-	  When a model update starts, the library waits this long for active model access to
-	  finish before rejecting the update.
-
-endif # MODEL_OTA_GUARD
+	  Model access guard. The model slot loaders and applications hold it around model access,
+	  and a model update waits for active model access to finish. Always enabled with MODEL_OTA;
+	  tests disable it to fake the guard.
 
 config MODEL_OTA_MCUMGR
-	bool "Coordinate model access with MCUmgr model uploads"
-	depends on MCUBOOT_BOOTUTIL_LIB
+	bool
 	depends on MCUMGR_GRP_IMG
 	depends on MCUMGR_MGMT_NOTIFICATION_HOOKS
 	depends on MCUMGR_GRP_IMG_UPLOAD_CHECK_HOOK
 	depends on MCUMGR_GRP_IMG_STATUS_HOOKS
 	depends on MCUMGR_GRP_IMG_NRF
+	# Both MCUboot slots of a model image are its single model partition.
 	depends on MCUMGR_GRP_IMG_SAME_FLASH_AREA_SLOTS
-	depends on DT_HAS_NORDIC_MCUBOOT_ENABLED
 	# A matching image hash ends the upload with neither DFU_PENDING nor DFU_STOPPED.
 	depends on !IMG_ENABLE_IMAGE_CHECK
-	select MODEL_OTA_GUARD
 	help
-	  Register MCUmgr image management hooks that block model access while a model image
-	  is uploaded to a model partition. After the upload ends, model access stays blocked
-	  until the device resets and loads the new model.
+	  MCUmgr image management hooks that block model access while a model image is uploaded
+	  to a model partition. After the upload ends, model access stays blocked until the device
+	  resets and loads the new model.
 
-	  MCUmgr image management hooks registered before this library, at an earlier init
-	  level or priority, must not set abort_more, as this library would miss the events.
+	  MCUmgr image management hooks registered before this library, at an earlier init level or
+	  priority, must not set abort_more, as this library would miss the events.
+
+config MODEL_OTA_IMAGES
+	bool
+	default y
+	depends on MODEL_OTA_GUARD
+	depends on BOOTLOADER_MCUBOOT
+	depends on DT_HAS_NORDIC_MCUBOOT_ENABLED
+	depends on MCUBOOT_BOOTLOADER_MODE_SWAP_USING_OFFSET || \
+		MCUBOOT_BOOTLOADER_MODE_SWAP_USING_MOVE || \
+		MCUBOOT_BOOTLOADER_MODE_SWAP_WITHOUT_SCRATCH || \
+		MCUBOOT_BOOTLOADER_MODE_SWAP_SCRATCH
+	depends on !MCUBOOT_HARDWARE_DOWNGRADE_PREVENTION
+	depends on MCUBOOT_BOOTUTIL_LIB
+	select MODEL_OTA_MCUMGR
+	help
+	  Load models from model images, so a model can be updated over MCUmgr without updating
+	  the firmware. Model images are MCUboot images.
+
+config MODEL_OTA_AXON
+	bool "Axon model images"
+	depends on NRF_AXON
+	depends on MODEL_OTA_IMAGES
+	help
+	  Load compiled Axon models from model images.
+
+config MODEL_OTA_GUARD_DRAIN_TIMEOUT_MS
+	int "Timeout to wait for model access before rejecting a model update (ms)"
+	default 200
+	range 100 30000
+	depends on MODEL_OTA_GUARD
+	help
+	  The model slot loaders and applications hold the model access guard with
+	  model_ota_guard_acquire() and model_ota_guard_release(). When a model update starts, the
+	  library waits this long for active model access to finish before rejecting the update.
 
 config MODEL_OTA_MCUMGR_DRAIN_RETRY_WINDOW_MS
 	int "Window to keep model access blocked for an upload retry (ms)"
